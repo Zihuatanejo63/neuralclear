@@ -1,7 +1,7 @@
-"""Opt-in transport adapters, discovery, negotiation, and context guards for Handoff v1.
+"""Opt-in transport adapters, discovery, negotiation, context guards, and V0.7 resumption.
 
-This module wraps ``neuralclear.handoff.Handoff`` without altering the underlying
-8-field JSONL turn state machine or any legacy ``server/app.py`` commercial routes.
+Wraps ``neuralclear.handoff.Handoff`` without altering the underlying 8-field JSONL
+turn state machine or any legacy ``server/app.py`` commercial routes.
 No handoff transport operation creates quotes, charges credits, or releases escrow.
 """
 
@@ -24,17 +24,35 @@ import urllib.request
 
 from .core import ProtocolError
 from .handoff import Handoff, LIMIT, PROFILE
+from .handoff_resumable import (
+    ContextSnapshot,
+    HEADER_EXPECTED_CTX_VERSION,
+    HEADER_IDENTITY,
+    HEADER_SIGNATURE,
+    PeerKeyPair,
+    ResumableSessionStore,
+    compute_snapshot_hash,
+    sign_http_request,
+    verify_http_request_signature,
+)
 
 TRANSPORT_VERSION = "0.6"
-SUPPORTED_VERSIONS = ("0.6",)
+SUPPORTED_VERSIONS = ("0.6", "0.7")
 DISCOVERY_PATH = "/.well-known/neuralclear/handoff.json"
 HANDOFF_BASE_PATH = "/neuralclear/handoff"
 SESSIONS_PATH = f"{HANDOFF_BASE_PATH}/sessions"
 
 HEADER_PROFILE = "X-NeuralClear-Profile"
 HEADER_VERSION = "X-NeuralClear-Version"
+HEADER_PREFER = "X-NeuralClear-Prefer"
 
-DEFAULT_CAPABILITIES = ("turn.jsonl", "context.explicit", "artifact.sha256")
+DEFAULT_CAPABILITIES = (
+    "turn.jsonl",
+    "context.explicit",
+    "artifact.sha256",
+    "context.snapshot",
+    "turn.async",
+)
 DEFAULT_MODALITIES = ("text/plain", "text/markdown", "application/json", "application/octet-stream")
 
 _ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
@@ -524,7 +542,7 @@ def build_agent_descriptor(
     auth_schemes: Sequence[str] = ("bearer-peer-token",),
     limits: TransportLimits | None = None,
 ) -> dict[str, object]:
-    """Build a discoverable V0.6 handoff agent descriptor without implying public PKI trust."""
+    """Build a discoverable handoff agent descriptor without implying public PKI trust."""
     _check_id(agent_id, "agent_id")
     clean_endpoint = _check_endpoint_url(endpoint)
     if not supported_versions:
@@ -537,7 +555,7 @@ def build_agent_descriptor(
         raise ValueError("at least one authentication scheme is required")
     effective_limits = (limits or TransportLimits()).validate()
     descriptor: dict[str, object] = {
-        "descriptor_version": TRANSPORT_VERSION,
+        "descriptor_version": str(supported_versions[-1]),
         "experimental": True,
         "agent_id": agent_id,
         "endpoint": clean_endpoint,
@@ -552,11 +570,11 @@ def build_agent_descriptor(
         "authentication": {
             "required": True,
             "schemes": [_check_id(s, "auth scheme") for s in auth_schemes],
-            "peer_binding": "out-of-band-peer-credential",
+            "peer_binding": "out-of-band-peer-credential-or-ed25519-key",
             "public_identity_verified": False,
             "trust_notice": (
                 "An HTTP or HTTPS endpoint URL does not establish public agent or operator "
-                "identity. Bind peer credentials and disclosure policies out of band."
+                "identity. Bind peer credentials or Ed25519 public keys out of band."
             ),
         },
         "limits": effective_limits.to_dict(),
@@ -666,10 +684,7 @@ def negotiate_profile(
     capabilities: Sequence[str] = ("turn.jsonl", "context.explicit"),
     modalities: Sequence[str] = ("text/plain",),
 ) -> dict[str, object]:
-    """Deterministically negotiate profile, exact version, capabilities, and modalities.
-
-    Declines unsupported profile versions immediately without silent downgrade.
-    """
+    """Deterministically negotiate profile, exact version, capabilities, and modalities."""
     validate_agent_descriptor(dict(descriptor))
     if not isinstance(profile, str) or not isinstance(version, str) or not version.strip():
         raise HTTPHandoffError(
@@ -813,12 +828,14 @@ class RemotePeerConfig:
     """Out-of-band trust configuration for fetching artifacts from a known peer endpoint."""
 
     endpoint: str
-    bearer_token: str
+    bearer_token: str | None = None
+    keypair: PeerKeyPair | None = None
 
     def __post_init__(self) -> None:
         _check_endpoint_url(self.endpoint)
-        if not isinstance(self.bearer_token, str) or not self.bearer_token.strip():
-            raise ValueError("non-empty bearer_token required")
+        has_token = isinstance(self.bearer_token, str) and bool(self.bearer_token.strip())
+        if not has_token and self.keypair is None:
+            raise ValueError("either bearer_token or keypair is required")
 
 
 @dataclass
@@ -833,12 +850,23 @@ class ServerSessionView:
     capabilities: tuple[str, ...]
     modalities: tuple[str, ...]
     context: dict[str, str]
+    context_version: int
     artifact_refs: dict[str, ArtifactRef]
     _resolve_artifact: Callable[[ArtifactRef], bytes] = field(repr=False)
 
     def read_artifact(self, key_or_ref: str | ArtifactRef) -> bytes:
         ref = self.artifact_refs[key_or_ref] if isinstance(key_or_ref, str) else key_or_ref
         return self._resolve_artifact(ref)
+
+
+@dataclass
+class _AsyncPendingTurn:
+    expected_seq: int
+    inbound_seq: int
+    inbound_frame: bytes
+    started_at: float
+    future: concurrent.futures.Future[tuple[str, str, dict[str, str] | None] | None]
+    finalized_frame: bytes | None = None
 
 
 @dataclass
@@ -854,7 +882,12 @@ class _ServerSession:
     expires_at: float
     lock: threading.Lock = field(default_factory=threading.Lock)
     accumulated_context: dict[str, str] = field(default_factory=dict)
+    context_version: int = 0
+    latest_snapshot_hash: str | None = None
+    snapshots: list[ContextSnapshot] = field(default_factory=list)
     artifact_refs: dict[str, ArtifactRef] = field(default_factory=dict)
+    cached_replies: dict[int, tuple[str, bytes]] = field(default_factory=dict)
+    pending_async: _AsyncPendingTurn | None = None
     closed_reason: str | None = None
 
     @property
@@ -873,23 +906,14 @@ def _no_proxy_opener() -> urllib.request.OpenerDirector:
 
 
 class HTTPHandoffServer:
-    """Opt-in stdlib HTTP transport server for Handoff v1 (V0.6).
-
-    Exposes only:
-    - GET  /.well-known/neuralclear/handoff.json
-    - POST /neuralclear/handoff/sessions
-    - GET  /neuralclear/handoff/sessions/{session}
-    - POST /neuralclear/handoff/sessions/{session}/frames
-    - POST /neuralclear/handoff/sessions/{session}/cancel
-    - PUT  /neuralclear/handoff/sessions/{session}/artifacts/{sha256}
-    - GET  /neuralclear/handoff/sessions/{session}/artifacts/{sha256}
-    """
+    """Opt-in stdlib HTTP transport server for Handoff v1 (V0.6 & V0.7)."""
 
     def __init__(
         self,
         agent_id: str,
         *,
-        peer_credentials: Mapping[str, str],
+        peer_credentials: Mapping[str, str] | None = None,
+        peer_public_keys: Mapping[str, Mapping[str, bytes]] | None = None,
         turn_handler: TurnHandler | None = None,
         host: str = "127.0.0.1",
         port: int = 0,
@@ -900,20 +924,35 @@ class HTTPHandoffServer:
         limits: TransportLimits | None = None,
         context_policy: ContextPolicy | None = None,
         artifact_store: ArtifactStore | None = None,
+        session_store: ResumableSessionStore | None = None,
         remote_peers: Mapping[str, RemotePeerConfig] | None = None,
         clock: Callable[[], float] = time.time,
     ):
         self.agent_id = _check_id(agent_id, "agent_id")
-        if not peer_credentials:
-            raise ValueError("explicit peer_credentials mapping required")
+        if not peer_credentials and not peer_public_keys:
+            raise ValueError("explicit peer_credentials or peer_public_keys required")
         self._peer_credentials: dict[str, str] = {}
-        for peer, secret in peer_credentials.items():
+        for peer, secret in (peer_credentials or {}).items():
             _check_id(peer, "peer")
             if peer == self.agent_id:
                 raise ValueError("peer_credentials must not bind server agent_id to itself")
             if not isinstance(secret, str) or len(secret.strip()) < 8:
                 raise ValueError(f"peer credential for '{peer}' must be at least 8 characters")
             self._peer_credentials[peer] = secret
+
+        self._peer_public_keys: dict[str, dict[str, bytes]] = {}
+        for peer, key_map in (peer_public_keys or {}).items():
+            _check_id(peer, "peer")
+            if peer == self.agent_id:
+                raise ValueError("peer_public_keys must not bind server agent_id to itself")
+            if not key_map:
+                raise ValueError(f"empty key map for peer '{peer}'")
+            self._peer_public_keys[peer] = {}
+            for kid, pub in key_map.items():
+                _check_id(kid, "key_id")
+                if not isinstance(pub, bytes) or len(pub) != 32:
+                    raise ValueError(f"Ed25519 public key for '{peer}:{kid}' must be 32 bytes")
+                self._peer_public_keys[peer][kid] = pub
 
         self.limits = (limits or TransportLimits()).validate()
         self.supported_versions = tuple(str(v) for v in supported_versions)
@@ -924,6 +963,7 @@ class HTTPHandoffServer:
         self.artifact_store = artifact_store or ArtifactStore(
             max_artifact_bytes=self.limits.max_artifact_bytes
         )
+        self.session_store = session_store
         self.remote_peers = dict(remote_peers or {})
         self.clock = clock
 
@@ -936,6 +976,15 @@ class HTTPHandoffServer:
         self._sessions: dict[str, _ServerSession] = {}
         self._seen_session_ids: set[str] = set()
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=4)
+
+        if self.session_store is not None:
+            self._restore_persisted_sessions()
+
+        auth_schemes: list[str] = []
+        if self._peer_credentials:
+            auth_schemes.append("bearer-peer-token")
+        if self._peer_public_keys:
+            auth_schemes.append("ed25519-request-v1")
 
         outer = self
 
@@ -971,9 +1020,49 @@ class HTTPHandoffServer:
             supported_versions=self.supported_versions,
             capabilities=self.capabilities,
             modalities=self.modalities,
+            auth_schemes=tuple(auth_schemes),
             limits=self.limits,
         )
         self._thread: threading.Thread | None = None
+
+    def _restore_persisted_sessions(self) -> None:
+        assert self.session_store is not None
+        for sid, rec in self.session_store.all_sessions().items():
+            if rec.local_agent != self.agent_id:
+                continue
+            self._seen_session_ids.add(sid)
+            handoff = rec.rebuild_handoff()
+            initiator = rec.local_agent if rec.role == "initiator" else rec.peer_agent
+            responder = rec.peer_agent if rec.role == "initiator" else rec.local_agent
+            merged = rec.current_context
+            refs: dict[str, ArtifactRef] = {}
+            for k, v in merged.items():
+                if is_artifact_context_entry(k, v):
+                    refs[k] = ArtifactRef.parse(v, max_bytes=self.limits.max_artifact_bytes)
+            for peer_id, art_id in rec.revoked_artifacts:
+                self.artifact_store.revoke_peer_artifact(peer_id, art_id)
+                if self.context_policy is not None:
+                    self.context_policy.revoke_artifact(peer_id, art_id)
+            self._sessions[sid] = _ServerSession(
+                session_id=sid,
+                initiator=initiator,
+                responder=responder,
+                profile=rec.profile,
+                version=rec.version,
+                capabilities=rec.capabilities,
+                modalities=rec.modalities,
+                handoff=handoff,
+                expires_at=rec.expires_at,
+                accumulated_context=merged,
+                context_version=rec.context_version,
+                latest_snapshot_hash=(
+                    rec.snapshots[-1].snapshot_hash if rec.snapshots else None
+                ),
+                snapshots=list(rec.snapshots),
+                artifact_refs=refs,
+                cached_replies=dict(rec.cached_replies),
+                closed_reason=rec.closed_reason,
+            )
 
     @property
     def port(self) -> int:
@@ -1002,6 +1091,14 @@ class HTTPHandoffServer:
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
         self.close()
 
+    def revoke_session_artifact(self, session_id: str, peer: str, artifact_id: str) -> None:
+        """Revoke an artifact grant both in memory and in the durable session journal."""
+        if self.context_policy is not None:
+            self.context_policy.revoke_artifact(peer, artifact_id)
+        self.artifact_store.revoke_peer_artifact(peer, artifact_id)
+        if self.session_store is not None and self.session_store.get(session_id) is not None:
+            self.session_store.record_artifact_revoked(session_id, peer, artifact_id)
+
     def register_session_for_peer_artifacts(
         self, session_id: str, peer: str, refs: Iterable[ArtifactRef]
     ) -> None:
@@ -1020,6 +1117,7 @@ class HTTPHandoffServer:
             if session_id not in self._sessions:
                 handoff = Handoff(self.agent_id, peer, initiator=True)
                 handoff.session = session_id
+                expires_at = float(self.clock()) + self.limits.session_ttl_seconds
                 self._sessions[session_id] = _ServerSession(
                     session_id=session_id,
                     initiator=self.agent_id,
@@ -1029,25 +1127,58 @@ class HTTPHandoffServer:
                     capabilities=self.capabilities,
                     modalities=self.modalities,
                     handoff=handoff,
-                    expires_at=float(self.clock()) + self.limits.session_ttl_seconds,
+                    expires_at=expires_at,
                 )
         for ref in refs:
             self.artifact_store.grant_session_access(session_id, peer, ref)
 
-    def _authenticate(self, handler: BaseHTTPRequestHandler) -> str:
+    def _authenticate_and_read_body(
+        self,
+        handler: BaseHTTPRequestHandler,
+        method: str,
+        path: str,
+    ) -> tuple[str, bytes]:
+        is_artifact_put = method == "PUT" and "/artifacts/" in path
+        max_bytes = (
+            self.limits.max_artifact_bytes if is_artifact_put else self.limits.max_frame_bytes
+        )
         auth_header = handler.headers.get("Authorization", "")
-        if not auth_header.startswith("Bearer "):
-            raise HTTPHandoffError("UNAUTHORIZED", "missing Bearer credential", status_code=401)
-        provided = auth_header[len("Bearer ") :].strip()
-        if not provided:
-            raise HTTPHandoffError("UNAUTHORIZED", "empty Bearer credential", status_code=401)
-        matched_peer: str | None = None
-        for peer, expected in self._peer_credentials.items():
-            if hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
-                matched_peer = peer
-        if matched_peer is None:
-            raise HTTPHandoffError("UNAUTHORIZED", "invalid peer credential", status_code=401)
-        return matched_peer
+        id_header = handler.headers.get(HEADER_IDENTITY, "")
+        sig_header = handler.headers.get(HEADER_SIGNATURE, "")
+
+        if auth_header.startswith("Bearer "):
+            provided = auth_header[len("Bearer ") :].strip()
+            if not provided:
+                raise HTTPHandoffError("UNAUTHORIZED", "empty Bearer credential", status_code=401)
+            matched_peer: str | None = None
+            for peer, expected in self._peer_credentials.items():
+                if hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
+                    matched_peer = peer
+            if matched_peer is None:
+                raise HTTPHandoffError("UNAUTHORIZED", "invalid peer credential", status_code=401)
+            body = self._read_bounded_body(handler, max_bytes) if method in ("POST", "PUT") else b""
+            return matched_peer, body
+
+        if id_header and sig_header:
+            ver = handler.headers.get(HEADER_VERSION, "")
+            body = self._read_bounded_body(handler, max_bytes) if method in ("POST", "PUT") else b""
+            try:
+                peer = verify_http_request_signature(
+                    identity_header=id_header,
+                    signature_header=sig_header,
+                    method=method,
+                    path=path,
+                    version=ver,
+                    body=body,
+                    trusted_peer_keys=self._peer_public_keys,
+                )
+            except ProtocolError as exc:
+                raise HTTPHandoffError("UNAUTHORIZED", str(exc), status_code=401) from exc
+            return peer, body
+
+        raise HTTPHandoffError(
+            "UNAUTHORIZED", "missing Bearer or Ed25519 identity credentials", status_code=401
+        )
 
     def _check_version_headers(
         self,
@@ -1180,11 +1311,13 @@ class HTTPHandoffServer:
                     )
                 ip_key = f"ip:{handler.client_address[0]}"
                 if not self._rate_limiter.allow(ip_key):
-                    raise HTTPHandoffError("RATE_LIMITED", "discovery rate limit exceeded", status_code=429)
+                    raise HTTPHandoffError(
+                        "RATE_LIMITED", "discovery rate limit exceeded", status_code=429
+                    )
                 self._send_json(handler, 200, self.descriptor)
                 return
 
-            caller_peer = self._authenticate(handler)
+            caller_peer, raw_body = self._authenticate_and_read_body(handler, method, path)
             if not self._rate_limiter.allow(f"peer:{caller_peer}"):
                 raise HTTPHandoffError("RATE_LIMITED", "peer rate limit exceeded", status_code=429)
 
@@ -1193,7 +1326,7 @@ class HTTPHandoffServer:
                     raise HTTPHandoffError(
                         "METHOD_NOT_ALLOWED", "POST required to negotiate session", status_code=405
                     )
-                self._handle_create_session(handler, caller_peer)
+                self._handle_create_session(handler, caller_peer, raw_body)
                 return
 
             if path.startswith(SESSIONS_PATH + "/"):
@@ -1203,15 +1336,20 @@ class HTTPHandoffServer:
                     self._handle_get_session(handler, caller_peer, session_id)
                     return
                 if len(rest) == 2 and rest[1] == "frames" and method == "POST":
-                    self._handle_post_frame(handler, caller_peer, session_id)
+                    self._handle_post_frame(handler, caller_peer, session_id, raw_body)
+                    return
+                if len(rest) == 3 and rest[1] == "frames" and method == "GET":
+                    if not rest[2].isdigit():
+                        raise HTTPHandoffError("INVALID_REQUEST", "invalid seq", status_code=400)
+                    self._handle_poll_frame(handler, caller_peer, session_id, int(rest[2]))
                     return
                 if len(rest) == 2 and rest[1] == "cancel" and method == "POST":
-                    self._handle_cancel_session(handler, caller_peer, session_id)
+                    self._handle_cancel_session(handler, caller_peer, session_id, raw_body)
                     return
                 if len(rest) == 3 and rest[1] == "artifacts":
                     sha256 = _check_sha256(rest[2])
                     if method == "PUT":
-                        self._handle_put_artifact(handler, caller_peer, session_id, sha256)
+                        self._handle_put_artifact(handler, caller_peer, session_id, sha256, raw_body)
                         return
                     if method == "GET":
                         self._handle_get_artifact(handler, caller_peer, session_id, sha256)
@@ -1260,8 +1398,11 @@ class HTTPHandoffServer:
             )
         if float(self.clock()) >= session.expires_at:
             with session.lock:
-                session.closed_reason = session.closed_reason or "expired"
-                self.artifact_store.revoke_session(session_id)
+                if session.closed_reason is None:
+                    session.closed_reason = "expired"
+                    self.artifact_store.revoke_session(session_id)
+                    if self.session_store is not None:
+                        self.session_store.record_closed(session_id, "expired")
             raise HTTPHandoffError("SESSION_EXPIRED", "session has expired", status_code=410)
         if not allow_closed and session.closed_reason is not None:
             raise HTTPHandoffError(
@@ -1271,7 +1412,9 @@ class HTTPHandoffServer:
             )
         return session
 
-    def _handle_create_session(self, handler: BaseHTTPRequestHandler, caller_peer: str) -> None:
+    def _handle_create_session(
+        self, handler: BaseHTTPRequestHandler, caller_peer: str, raw: bytes
+    ) -> None:
         if self.turn_handler is None:
             raise HTTPHandoffError(
                 "UNSUPPORTED_CAPABILITY",
@@ -1279,7 +1422,6 @@ class HTTPHandoffServer:
                 status_code=406,
             )
         hdr_profile, hdr_version = self._check_version_headers(handler)
-        raw = self._read_bounded_body(handler, self.limits.max_frame_bytes)
         body = load_strict_json(raw, max_bytes=self.limits.max_frame_bytes)
         expected_fields = {
             "profile",
@@ -1346,6 +1488,18 @@ class HTTPHandoffServer:
                 handoff=handoff,
                 expires_at=expires_at,
             )
+            if self.session_store is not None:
+                self.session_store.record_session_created(
+                    session_id=session_id,
+                    role="responder",
+                    local_agent=self.agent_id,
+                    peer_agent=initiator,
+                    profile=session.profile,
+                    version=session.version,
+                    capabilities=session.capabilities,
+                    modalities=session.modalities,
+                    expires_at=expires_at,
+                )
             self._seen_session_ids.add(session_id)
             self._sessions[session_id] = session
 
@@ -1383,6 +1537,8 @@ class HTTPHandoffServer:
                     "seq": session.handoff.seq,
                     "last_kind": session.handoff.kind,
                     "responder_turn": session.handoff.my_turn,
+                    "context_version": session.context_version,
+                    "latest_snapshot_hash": session.latest_snapshot_hash,
                     "terminal": session.is_terminal,
                     "closed_reason": session.closed_reason,
                     "expires_at": int(session.expires_at),
@@ -1402,15 +1558,23 @@ class HTTPHandoffServer:
                 status_code=404,
             )
         artifact_url = f"{peer_cfg.endpoint}/sessions/{session.session_id}/artifacts/{ref.sha256}"
-        req = urllib.request.Request(
-            artifact_url,
-            method="GET",
-            headers={
-                "Authorization": f"Bearer {peer_cfg.bearer_token}",
-                HEADER_PROFILE: session.profile,
-                HEADER_VERSION: session.version,
-            },
-        )
+        parsed_url = urllib.parse.urlsplit(artifact_url)
+        headers: dict[str, str] = {
+            HEADER_PROFILE: session.profile,
+            HEADER_VERSION: session.version,
+        }
+        if peer_cfg.keypair is not None:
+            headers.update(
+                sign_http_request(
+                    peer_cfg.keypair,
+                    method="GET",
+                    path=parsed_url.path,
+                    version=session.version,
+                )
+            )
+        else:
+            headers["Authorization"] = f"Bearer {peer_cfg.bearer_token}"
+        req = urllib.request.Request(artifact_url, method="GET", headers=headers)
         try:
             with _no_proxy_opener().open(req, timeout=self.limits.turn_timeout_seconds) as resp:
                 raw = resp.read(self.limits.max_artifact_bytes + 1)
@@ -1445,53 +1609,154 @@ class HTTPHandoffServer:
             return HTTPHandoffError("PAYLOAD_TOO_LARGE", text, status_code=413)
         return HTTPHandoffError("INVALID_FRAME", text, status_code=400)
 
+    def _finalize_reply_locked(
+        self,
+        session: _ServerSession,
+        inbound_seq: int,
+        inbound_frame: bytes,
+        reply_spec: tuple[str, str, dict[str, str] | None] | None,
+    ) -> bytes:
+        if session.closed_reason is not None:
+            raise HTTPHandoffError(
+                "SESSION_CLOSED", f"session closed ({session.closed_reason})", status_code=409
+            )
+        if reply_spec is None:
+            raise HTTPHandoffError(
+                "INVALID_TURN_TRANSITION", "responder produced no reply turn", status_code=409
+            )
+        reply_kind, reply_text, reply_ctx = reply_spec
+        if self.context_policy is not None and reply_ctx:
+            disclosed = self.context_policy.enforce_outbound(
+                session.initiator, reply_ctx, max_artifact_bytes=self.limits.max_artifact_bytes
+            )
+            for ref in disclosed:
+                self.artifact_store.grant_session_access(session.session_id, session.initiator, ref)
+
+        reply_frame = session.handoff.send(reply_kind, reply_text, context=reply_ctx)
+        in_sha = hashlib.sha256(inbound_frame).hexdigest()
+        session.cached_replies[inbound_seq] = (in_sha, reply_frame)
+        if self.session_store is not None:
+            self.session_store.record_frame(session.session_id, reply_frame)
+            self.session_store.record_cached_reply(
+                session.session_id, inbound_seq, inbound_frame, reply_frame
+            )
+        if reply_kind == "cancel":
+            session.closed_reason = "cancel"
+            self.artifact_store.revoke_session(session.session_id)
+        return reply_frame
+
     def _handle_post_frame(
-        self, handler: BaseHTTPRequestHandler, caller_peer: str, session_id: str
+        self,
+        handler: BaseHTTPRequestHandler,
+        caller_peer: str,
+        session_id: str,
+        raw_frame: bytes,
     ) -> None:
-        session = self._get_active_session(handler, caller_peer, session_id)
-        raw_frame = self._read_bounded_body(handler, self.limits.max_frame_bytes)
+        session = self._get_active_session(handler, caller_peer, session_id, allow_closed=True)
 
         with session.lock:
             if float(self.clock()) >= session.expires_at:
-                session.closed_reason = session.closed_reason or "expired"
-                self.artifact_store.revoke_session(session_id)
+                if session.closed_reason is None:
+                    session.closed_reason = "expired"
+                    self.artifact_store.revoke_session(session_id)
+                    if self.session_store is not None:
+                        self.session_store.record_closed(session_id, "expired")
                 raise HTTPHandoffError("SESSION_EXPIRED", "session has expired", status_code=410)
+
             if session.is_terminal:
                 raise HTTPHandoffError(
                     "SESSION_CLOSED", "session is already terminal", status_code=409
                 )
 
-            # Peek context limits & artifact capability before mutating state if valid JSON,
-            # while delegating canonical envelope/seq/turn checks to Handoff.receive().
             try:
                 if not raw_frame.endswith(b"\n") or b"\n" in raw_frame[:-1] or b"\r" in raw_frame:
                     raise ProtocolError("invalid frame delimiter")
                 preview = load_strict_json(raw_frame[:-1], max_bytes=self.limits.max_frame_bytes)
-                if isinstance(preview, dict) and isinstance(preview.get("context"), dict):
-                    inbound_refs = validate_inbound_context(
-                        preview["context"],
-                        limits=self.limits,
-                        allow_artifacts="artifact.sha256" in session.capabilities,
-                    )
-                else:
-                    inbound_refs = {}
-            except HTTPHandoffError:
-                raise
             except ProtocolError as exc:
                 raise self._classify_frame_error(exc) from exc
+
+            # Explicit idempotent retry for V0.7+ dropped-response recovery:
+            # allowed only on the immediately preceding turn with X-NeuralClear-Retry: idempotent.
+            if (
+                session.version != "0.6"
+                and handler.headers.get("X-NeuralClear-Retry") == "idempotent"
+                and isinstance(preview, dict)
+                and type(preview.get("seq")) is int
+            ):
+                in_seq = preview["seq"]
+                if in_seq == session.handoff.seq - 1 and in_seq in session.cached_replies:
+                    cached_sha, cached_reply = session.cached_replies[in_seq]
+                    actual_sha = hashlib.sha256(raw_frame).hexdigest()
+                    if hmac.compare_digest(cached_sha, actual_sha):
+                        self._send_bytes(
+                            handler,
+                            200,
+                            cached_reply,
+                            content_type="application/x-ndjson; charset=utf-8",
+                            version=session.version,
+                            extra_headers={"X-NeuralClear-Replayed-Cache": "true"},
+                        )
+                        return
+                    raise HTTPHandoffError(
+                        "REPLAY_OR_SEQUENCE_ERROR",
+                        "conflicting payload for already-processed sequence number",
+                        status_code=409,
+                    )
+
+            if_ctx_ver = handler.headers.get(HEADER_EXPECTED_CTX_VERSION)
+            if if_ctx_ver is not None:
+                if not if_ctx_ver.isdigit():
+                    raise HTTPHandoffError(
+                        "INVALID_REQUEST", "invalid X-NeuralClear-If-Context-Version", status_code=400
+                    )
+                if int(if_ctx_ver) != session.context_version:
+                    raise HTTPHandoffError(
+                        "STALE_CONTEXT_VERSION",
+                        f"expected context_version {if_ctx_ver}, current is {session.context_version}",
+                        status_code=409,
+                    )
+
+            if isinstance(preview, dict) and isinstance(preview.get("context"), dict):
+                inbound_refs = validate_inbound_context(
+                    preview["context"],
+                    limits=self.limits,
+                    allow_artifacts="artifact.sha256" in session.capabilities,
+                )
+            else:
+                inbound_refs = {}
 
             try:
                 msg = session.handoff.receive(raw_frame)
             except ProtocolError as exc:
                 raise self._classify_frame_error(exc) from exc
 
-            for k, v in msg["context"].items():
-                if k in inbound_refs:
-                    session.artifact_refs[k] = inbound_refs[k]
-                session.accumulated_context[k] = v
+            if msg["context"]:
+                delta = dict(msg["context"])
+                for k, v in delta.items():
+                    if k in inbound_refs:
+                        session.artifact_refs[k] = inbound_refs[k]
+                    session.accumulated_context[k] = v
+                session.context_version += 1
+                snap_hash = compute_snapshot_hash(
+                    session_id, session.context_version, session.accumulated_context
+                )
+                session.latest_snapshot_hash = snap_hash
+                session.snapshots.append(
+                    ContextSnapshot(
+                        session=session_id,
+                        version=session.context_version,
+                        seq=int(msg["seq"]),
+                        delta=delta,
+                        merged=dict(session.accumulated_context),
+                        snapshot_hash=snap_hash,
+                    )
+                )
+
+            if self.session_store is not None:
+                self.session_store.record_frame(session_id, raw_frame)
 
             if msg["kind"] in ("accept", "cancel"):
-                session.closed_reason = msg["kind"]
+                session.closed_reason = str(msg["kind"])
                 self.artifact_store.revoke_session(session_id)
                 self._send_json(
                     handler,
@@ -1499,6 +1764,7 @@ class HTTPHandoffServer:
                     {
                         "session": session_id,
                         "seq": session.handoff.seq,
+                        "context_version": session.context_version,
                         "status": msg["kind"],
                         "terminal": True,
                     },
@@ -1517,9 +1783,40 @@ class HTTPHandoffServer:
                 capabilities=session.capabilities,
                 modalities=session.modalities,
                 context=dict(session.accumulated_context),
+                context_version=session.context_version,
                 artifact_refs=dict(session.artifact_refs),
                 _resolve_artifact=lambda r: self._resolve_session_artifact(session, r),
             )
+
+            prefer_async = handler.headers.get(HEADER_PREFER) == "respond-async"
+            if prefer_async:
+                if "turn.async" not in session.capabilities:
+                    raise HTTPHandoffError(
+                        "UNSUPPORTED_CAPABILITY",
+                        "turn.async was not negotiated for this session",
+                        status_code=406,
+                    )
+                fut = self._executor.submit(self.turn_handler, view, msg)
+                session.pending_async = _AsyncPendingTurn(
+                    expected_seq=int(msg["seq"]) + 1,
+                    inbound_seq=int(msg["seq"]),
+                    inbound_frame=raw_frame,
+                    started_at=float(self.clock()),
+                    future=fut,
+                )
+                self._send_json(
+                    handler,
+                    202,
+                    {
+                        "session": session_id,
+                        "inbound_seq": msg["seq"],
+                        "expected_reply_seq": int(msg["seq"]) + 1,
+                        "context_version": session.context_version,
+                        "status": "pending",
+                    },
+                    version=session.version,
+                )
+                return
 
             future = self._executor.submit(self.turn_handler, view, msg)
             try:
@@ -1527,31 +1824,15 @@ class HTTPHandoffServer:
             except concurrent.futures.TimeoutError as exc:
                 session.closed_reason = "timeout"
                 self.artifact_store.revoke_session(session_id)
+                if self.session_store is not None:
+                    self.session_store.record_closed(session_id, "timeout")
                 raise HTTPHandoffError(
                     "TURN_TIMEOUT", "responder turn exceeded turn_timeout_seconds", status_code=504
                 ) from exc
 
-            if session.closed_reason is not None:
-                raise HTTPHandoffError(
-                    "SESSION_CLOSED", f"session closed ({session.closed_reason})", status_code=409
-                )
-            if reply_spec is None:
-                raise HTTPHandoffError(
-                    "INVALID_TURN_TRANSITION", "responder produced no reply turn", status_code=409
-                )
-            reply_kind, reply_text, reply_ctx = reply_spec
-            if self.context_policy is not None and reply_ctx:
-                disclosed = self.context_policy.enforce_outbound(
-                    session.initiator, reply_ctx, max_artifact_bytes=self.limits.max_artifact_bytes
-                )
-                for ref in disclosed:
-                    self.artifact_store.grant_session_access(session_id, session.initiator, ref)
-
-            reply_frame = session.handoff.send(reply_kind, reply_text, context=reply_ctx)
-            if reply_kind == "cancel":
-                session.closed_reason = "cancel"
-                self.artifact_store.revoke_session(session_id)
-
+            reply_frame = self._finalize_reply_locked(
+                session, int(msg["seq"]), raw_frame, reply_spec
+            )
             self._send_bytes(
                 handler,
                 200,
@@ -1563,13 +1844,85 @@ class HTTPHandoffServer:
                 ),
             )
 
+    def _handle_poll_frame(
+        self,
+        handler: BaseHTTPRequestHandler,
+        caller_peer: str,
+        session_id: str,
+        expected_seq: int,
+    ) -> None:
+        session = self._get_active_session(handler, caller_peer, session_id, allow_closed=True)
+        with session.lock:
+            pending = session.pending_async
+            if pending is not None and pending.expected_seq == expected_seq:
+                if pending.finalized_frame is not None:
+                    self._send_bytes(
+                        handler,
+                        200,
+                        pending.finalized_frame,
+                        content_type="application/x-ndjson; charset=utf-8",
+                        version=session.version,
+                    )
+                    return
+                if not pending.future.done():
+                    elapsed = float(self.clock()) - pending.started_at
+                    if elapsed > self.limits.turn_timeout_seconds:
+                        session.closed_reason = "timeout"
+                        self.artifact_store.revoke_session(session_id)
+                        if self.session_store is not None:
+                            self.session_store.record_closed(session_id, "timeout")
+                        raise HTTPHandoffError(
+                            "TURN_TIMEOUT", "async turn exceeded timeout", status_code=504
+                        )
+                    self._send_json(
+                        handler,
+                        202,
+                        {
+                            "session": session_id,
+                            "expected_reply_seq": expected_seq,
+                            "status": "pending",
+                        },
+                        version=session.version,
+                    )
+                    return
+                reply_spec = pending.future.result()
+                reply_frame = self._finalize_reply_locked(
+                    session, pending.inbound_seq, pending.inbound_frame, reply_spec
+                )
+                pending.finalized_frame = reply_frame
+                self._send_bytes(
+                    handler,
+                    200,
+                    reply_frame,
+                    content_type="application/x-ndjson; charset=utf-8",
+                    version=session.version,
+                )
+                return
+
+            inbound_seq = expected_seq - 1
+            if inbound_seq in session.cached_replies:
+                _, reply_frame = session.cached_replies[inbound_seq]
+                self._send_bytes(
+                    handler,
+                    200,
+                    reply_frame,
+                    content_type="application/x-ndjson; charset=utf-8",
+                    version=session.version,
+                )
+                return
+
+            raise HTTPHandoffError("NOT_FOUND", "requested frame sequence not found", status_code=404)
+
     def _handle_cancel_session(
-        self, handler: BaseHTTPRequestHandler, caller_peer: str, session_id: str
+        self,
+        handler: BaseHTTPRequestHandler,
+        caller_peer: str,
+        session_id: str,
+        raw: bytes,
     ) -> None:
         session = self._get_active_session(
             handler, caller_peer, session_id, allow_responder_peer=True, allow_closed=True
         )
-        raw = self._read_bounded_body(handler, self.limits.max_frame_bytes)
         body = load_strict_json(raw, max_bytes=self.limits.max_frame_bytes)
         if not isinstance(body, dict) or set(body) != {"reason"}:
             raise HTTPHandoffError(
@@ -1583,6 +1936,8 @@ class HTTPHandoffServer:
             if session.closed_reason is None:
                 session.closed_reason = "cancelled"
                 self.artifact_store.revoke_session(session_id)
+                if self.session_store is not None:
+                    self.session_store.record_closed(session_id, "cancelled")
             self._send_json(
                 handler,
                 200,
@@ -1602,6 +1957,7 @@ class HTTPHandoffServer:
         caller_peer: str,
         session_id: str,
         sha256: str,
+        raw: bytes,
     ) -> None:
         session = self._get_active_session(handler, caller_peer, session_id)
         if "artifact.sha256" not in session.capabilities:
@@ -1614,7 +1970,6 @@ class HTTPHandoffServer:
         media_type = _check_media_type(
             handler.headers.get("Content-Type", "application/octet-stream").split(";", 1)[0].strip()
         )
-        raw = self._read_bounded_body(handler, self.limits.max_artifact_bytes)
         ref = ArtifactRef(
             artifact_id=artifact_id,
             sha256=sha256,
@@ -1659,19 +2014,21 @@ class HTTPHandoffServer:
 
 
 class HTTPHandoffClient:
-    """Opt-in stdlib HTTP initiator client and HandoffTransport adapter."""
+    """Opt-in stdlib HTTP initiator client and HandoffTransport adapter (V0.6 & V0.7)."""
 
     def __init__(
         self,
         local_agent_id: str,
         base_or_endpoint_url: str,
         *,
-        bearer_token: str,
+        bearer_token: str | None = None,
+        keypair: PeerKeyPair | None = None,
         version: str = TRANSPORT_VERSION,
         capabilities: Sequence[str] = ("turn.jsonl", "context.explicit"),
         modalities: Sequence[str] = ("text/plain",),
         context_policy: ContextPolicy | None = None,
         artifact_store: ArtifactStore | None = None,
+        session_store: ResumableSessionStore | None = None,
         local_artifact_server: HTTPHandoffServer | None = None,
         timeout: float = 30.0,
     ):
@@ -1683,14 +2040,19 @@ class HTTPHandoffClient:
         else:
             self.origin_url = clean_url
             self.endpoint_url = f"{clean_url}{HANDOFF_BASE_PATH}"
-        if not isinstance(bearer_token, str) or not bearer_token.strip():
-            raise ValueError("non-empty bearer_token required")
+        has_token = isinstance(bearer_token, str) and bool(bearer_token.strip())
+        if not has_token and keypair is None:
+            raise ValueError("either non-empty bearer_token or keypair is required")
+        if keypair is not None and keypair.peer_id != self.local_agent_id:
+            raise ValueError("keypair.peer_id must match local_agent_id")
         self.bearer_token = bearer_token
+        self.keypair = keypair
         self.version = version
         self.requested_capabilities = tuple(capabilities)
         self.requested_modalities = tuple(modalities)
         self.context_policy = context_policy
         self.artifact_store = artifact_store
+        self.session_store = session_store
         self.local_artifact_server = local_artifact_server
         self.timeout = float(timeout)
 
@@ -1712,11 +2074,23 @@ class HTTPHandoffClient:
         max_response_bytes: int = LIMIT,
     ) -> tuple[int, Mapping[str, str], bytes]:
         headers: dict[str, str] = {}
-        if authenticate:
-            headers["Authorization"] = f"Bearer {self.bearer_token}"
         if include_version_headers:
             headers[HEADER_PROFILE] = PROFILE
             headers[HEADER_VERSION] = self.version
+        if authenticate:
+            if self.keypair is not None:
+                parsed = urllib.parse.urlsplit(url)
+                headers.update(
+                    sign_http_request(
+                        self.keypair,
+                        method=method,
+                        path=parsed.path,
+                        version=self.version,
+                        body=body or b"",
+                    )
+                )
+            else:
+                headers["Authorization"] = f"Bearer {self.bearer_token}"
         if body is not None:
             headers["Content-Type"] = content_type
             headers["Content-Length"] = str(len(body))
@@ -1809,6 +2183,18 @@ class HTTPHandoffClient:
             )
         self.handoff = handoff
         self.session_info = info
+        if self.session_store is not None:
+            self.session_store.record_session_created(
+                session_id=handoff.session,
+                role="initiator",
+                local_agent=self.local_agent_id,
+                peer_agent=peer_id,
+                profile=PROFILE,
+                version=self.version,
+                capabilities=self.requested_capabilities,
+                modalities=self.requested_modalities,
+                expires_at=float(info["expires_at"]),  # type: ignore[arg-type]
+            )
         peer_max_artifact = int(descriptor["limits"]["max_artifact_bytes"])  # type: ignore[index]
         return HandoffChannel(
             handoff,
@@ -1816,6 +2202,27 @@ class HTTPHandoffClient:
             context_policy=self.context_policy,
             max_artifact_bytes=peer_max_artifact,
         )
+
+    def resume(self, session_id: str) -> HandoffChannel:
+        """Resume an existing initiator session from ResumableSessionStore after process restart."""
+        if self.session_store is None:
+            raise ProtocolError("session_store is required to resume a session")
+        rec = self.session_store.get(session_id)
+        if rec is None or rec.role != "initiator" or rec.local_agent != self.local_agent_id:
+            raise ProtocolError(f"cannot resume unknown or mismatched session '{session_id}'")
+        self.version = rec.version
+        self.requested_capabilities = rec.capabilities
+        self.requested_modalities = rec.modalities
+        self.handoff = rec.rebuild_handoff()
+        self.session_info = {
+            "session": session_id,
+            "profile": rec.profile,
+            "version": rec.version,
+            "initiator": rec.local_agent,
+            "responder": rec.peer_agent,
+            "expires_at": int(rec.expires_at),
+        }
+        return HandoffChannel(self.handoff, self, context_policy=self.context_policy)
 
     def stage_artifact(self, ref: ArtifactRef, content: bytes) -> dict[str, object]:
         if self.handoff is None or self.handoff.session is None:
@@ -1841,16 +2248,17 @@ class HTTPHandoffClient:
         assert isinstance(doc, dict)
         return doc
 
-    def send_frame(self, frame: bytes) -> None:
-        if self.handoff is None or self.handoff.session is None:
-            raise ProtocolError("session is not connected")
-        msg = json.loads(frame.decode("utf-8"))
-        if self.context_policy is not None and msg.get("context"):
-            refs = self.context_policy.enforce_outbound(self.handoff.peer, msg["context"])
+    def _prepare_outbound_artifacts(self, msg: Mapping[str, object]) -> None:
+        assert self.handoff is not None and self.handoff.session is not None
+        ctx = msg.get("context")
+        if not isinstance(ctx, dict) or not ctx:
+            return
+        if self.context_policy is not None:
+            refs = self.context_policy.enforce_outbound(self.handoff.peer, ctx)
         else:
             refs = [
                 ArtifactRef.parse(v)
-                for k, v in msg.get("context", {}).items()
+                for k, v in ctx.items()
                 if is_artifact_context_entry(k, v)
             ]
         if refs:
@@ -1864,11 +2272,32 @@ class HTTPHandoffClient:
                     if local is not None:
                         self.stage_artifact(ref, local[1])
 
+    def send_frame(
+        self,
+        frame: bytes,
+        *,
+        if_context_version: int | None = None,
+    ) -> None:
+        if self.handoff is None or self.handoff.session is None:
+            raise ProtocolError("session is not connected")
+        msg = json.loads(frame.decode("utf-8"))
+        self._prepare_outbound_artifacts(msg)
+        if self.session_store is not None:
+            rec = self.session_store.get(self.handoff.session)
+            if rec is not None and len(rec.frames) < int(msg["seq"]):
+                self.session_store.record_frame(self.handoff.session, frame)
+
+        extra = (
+            {HEADER_EXPECTED_CTX_VERSION: str(if_context_version)}
+            if if_context_version is not None
+            else None
+        )
         _, headers, raw = self._request(
             "POST",
             f"{self.endpoint_url}/sessions/{self.handoff.session}/frames",
             body=frame,
             content_type="application/x-ndjson; charset=utf-8",
+            extra_headers=extra,
             max_response_bytes=LIMIT,
         )
         if msg["kind"] not in ("accept", "cancel"):
@@ -1876,10 +2305,56 @@ class HTTPHandoffClient:
         elif headers.get("X-NeuralClear-Terminal") != "true":
             raise ProtocolError("expected terminal confirmation header")
 
+    def send_async(
+        self, kind: str, text: str, *, context: dict[str, str] | None = None
+    ) -> dict[str, object]:
+        """Submit a turn asynchronously (202 Accepted) for long-running responder work."""
+        if self.handoff is None or self.handoff.session is None:
+            raise ProtocolError("session is not connected")
+        if self.context_policy is not None and context:
+            self.context_policy.enforce_outbound(self.handoff.peer, context)
+        frame = self.handoff.send(kind, text, context=context)
+        msg = json.loads(frame.decode("utf-8"))
+        self._prepare_outbound_artifacts(msg)
+        if self.session_store is not None:
+            self.session_store.record_frame(self.handoff.session, frame)
+        status, _, raw = self._request(
+            "POST",
+            f"{self.endpoint_url}/sessions/{self.handoff.session}/frames",
+            body=frame,
+            content_type="application/x-ndjson; charset=utf-8",
+            extra_headers={HEADER_PREFER: "respond-async"},
+        )
+        if status != 202:
+            raise ProtocolError(f"expected 202 Accepted for async turn, got {status}")
+        doc = load_strict_json(raw, max_bytes=LIMIT)
+        assert isinstance(doc, dict)
+        return doc
+
+    def poll_reply(self, expected_seq: int) -> dict[str, object] | None:
+        """Poll for an asynchronous reply frame; returns parsed message once 200 OK or None on 202."""
+        if self.handoff is None or self.handoff.session is None:
+            raise ProtocolError("session is not connected")
+        status, _, raw = self._request(
+            "GET",
+            f"{self.endpoint_url}/sessions/{self.handoff.session}/frames/{expected_seq}",
+        )
+        if status == 202:
+            return None
+        if status != 200:
+            raise ProtocolError(f"unexpected poll status {status}")
+        msg = self.handoff.receive(raw)
+        if self.session_store is not None:
+            self.session_store.record_frame(self.handoff.session, raw)
+        return msg
+
     def receive_frame(self) -> bytes:
         if not self._pending_reply:
             raise ProtocolError("no pending reply frame from peer")
-        return self._pending_reply.popleft()
+        raw = self._pending_reply.popleft()
+        if self.handoff is not None and self.handoff.session is not None and self.session_store is not None:
+            self.session_store.record_frame(self.handoff.session, raw)
+        return raw
 
     def cancel_session(self, reason: str = "initiator aborted session") -> dict[str, object]:
         if self.handoff is None or self.handoff.session is None:
@@ -1894,6 +2369,8 @@ class HTTPHandoffClient:
             f"{self.endpoint_url}/sessions/{self.handoff.session}/cancel",
             body=payload,
         )
+        if self.session_store is not None:
+            self.session_store.record_closed(self.handoff.session, "cancelled")
         doc = load_strict_json(raw, max_bytes=LIMIT)
         assert isinstance(doc, dict)
         return doc
