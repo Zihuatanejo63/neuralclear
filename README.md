@@ -43,6 +43,32 @@ not the wording of the question or the draft:
 >
 > Writer: 星港工作坊周六 14:00 在 C08 举行，请参加者自带电脑。
 
+### Cross-network HTTP handoff (V0.6, experimental)
+
+`neuralclear/handoff_transport.py` adds an opt-in, stdlib-only HTTP transport
+around the same `Handoff` state machine while leaving legacy `server/app.py`
+routes untouched:
+
+```sh
+python3 examples/agent_handoff_http.py --editor 18864:qwen3-4b --writer 18865:other-model
+```
+
+Two separate processes run authenticated HTTP endpoints, discover
+`/.well-known/neuralclear/handoff.json`, negotiate `neuralclear-handoff-v1`
+version `0.6` (declining unsupported versions without downgrade), enforce
+per-peer `ContextPolicy` permissions in code, and exchange larger attachments
+via URL-free SHA-256 `ArtifactRef` digests rather than inline message bytes.
+An HTTP or HTTPS endpoint URL does not imply verified public identity; peer
+credentials are bound out of band, untrusted URLs in messages are never
+fetched, and handoff acceptance never triggers charges or escrow release.
+
+Offline transport and cross-language conformance checks (no API keys required):
+
+```sh
+python3 -m unittest tests.test_handoff tests.test_handoff_transport tests.test_handoff_conformance
+node tests/conformance/handoff_v06_node.mjs --vectors tests/fixtures/handoff_v06.json
+```
+
 [Architecture](ARCHITECTURE.md) · [Wire specification](SPEC.md) · [Roadmap](ROADMAP.md)
 
 ## Optional commerce
@@ -216,13 +242,13 @@ NeuralClear is intended to compose with these protocols, not replace them.
 
 ## Current Status
 
-Current stage: V0.3 sandbox prototype complete.
+Current stage: V0.6 experimental cross-network handoff transport (`neuralclear-handoff-v1` @ `0.6`) plus V0.4 clearing sandbox and opt-in `neuralclear-escrow-v1` engine.
 
-Next milestone: V0.4 hosted developer sandbox.
+Next milestone: V0.7 resumable context snapshots and external independent implementation review.
 
 Prototype only. Not production ready.
 
-This repository does not implement real custody, real payment execution, real TEE attestation, real ZK verification, identity recovery, compliance, finality guarantees, or adversarial dispute resolution. Treat it as a protocol sketch with executable tests.
+This repository does not implement real custody, compliance clearing, verified public PKI identity from endpoint URLs, real TEE attestation, real ZK verification, identity recovery, finality guarantees, or subjective quality arbitration. Treat the handoff profile as experimental until an external independent implementation passes the conformance vectors and security review completes.
 
 Suggested GitHub About text:
 

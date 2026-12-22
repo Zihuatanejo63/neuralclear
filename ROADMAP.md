@@ -1,39 +1,53 @@
 # NeuralClear roadmap
 
 Milestones are acceptance gates, not promises of releases. The personal OS
-is outside scope. Keep every non-commercial interaction usable without a ledger.
+("The One") is outside scope. Keep every non-commercial interaction usable
+without a ledger.
 
 ## Existing foundation (0.1-0.4 workstreams)
 
 Preserve the Python SDK, HTTP sandbox, registry, SQLite, CLI, dashboard,
 credits, signed mandates, escrow-v1 fixtures and independent verifier.
 Stripe test evidence is not production custody. Stablecoin and x402
-integration remain proposals. Review the gateway candidate separately;
-do not mix credit balances with fiat or assume branches are merged.
+integration remain proposals. Review sibling gateway branches separately;
+do not mix credit balances with fiat or assume branches are merged to `main`.
 
-## 0.5 / Bilateral handoff (current experiment)
+## 0.5 / Bilateral handoff (completed local baseline)
 
-- Two independent processes exchange natural language and selected facts.
-- A clarification changes the final output. An invalid draft gets a revision
+- Two independent processes exchange natural language and selected facts over
+  bounded UTF-8 JSONL frames (`neuralclear/handoff.py`, `examples/agent_handoff.py`).
+- A clarification changes the final output; an invalid draft gets a revision
   or cancellation. No private note, payment, tool permission or shared memory.
-- Reproduce with two different models and offline transport regression tests.
+- Verified with two different models and offline transport regression tests.
 
-## 0.6 / Interoperable transport
+## 0.6 / Interoperable network transport (experimental, implemented in repo)
 
-- Publish language-neutral vectors and an independent second implementation.
-- Negotiate profile support via A2A discovery. Preserve native text and
-  artifacts, support asynchronous progress and authenticated cancellation.
-- Verify signed result bytes across the remote boundary; remove the dependency
-  on mock reconstruction before connecting the strict gateway.
-- Benchmark the same task with UI, direct API and handoff: compare completion
-  quality, p50/p95 time, inference turns, bytes, token use and retries.
+- Minimal transport adapter (`HandoffTransport`, `PipeHandoffTransport`) plus
+  opt-in stdlib HTTP server/client (`HTTPHandoffServer`, `HTTPHandoffClient` in
+  `neuralclear/handoff_transport.py`), preserving legacy `server/app.py` routes
+  and the local-pipe demo.
+- Discoverable agent descriptor (`GET /.well-known/neuralclear/handoff.json`)
+  advertising endpoint, supported profiles/versions/capabilities, modalities,
+  authentication requirement (`public_identity_verified: false`), and operational
+  limits, with fail-closed version/capability negotiation (`406`, no downgrade).
+- Code-enforced per-peer `ContextPolicy`, revocable SHA-256 `ArtifactRef`
+  transfer (`nc-artifact:v1:...`), peer-bound auth, payload/rate limits, session
+  expiry, replay rejection, turn timeouts, safe cancellation, and zero general
+  URL fetching or tool execution (`tests/test_handoff_transport.py`).
+- Language-neutral positive/negative vectors (`tests/fixtures/handoff_v06.json`)
+  validated by Python and an in-repo zero-dependency Node.js validator plus live
+  Node-to-Python HTTP interop (`tests/conformance/handoff_v06_node.mjs`,
+  `tests/test_handoff_conformance.py`).
+- **Remaining before lifting experimental status**: validation by an external,
+  independently authored implementation, A2A adapter mapping, signed remote
+  delivery byte binding for strict gateway integration, and controlled latency/
+  token/completion benchmarks across UI, direct API, and handoff.
 
 ## 0.7 / Resumable work
 
-- Versioned context snapshots, explicit deltas, artifact digests, expiry,
-  least-privilege grants, revocation and per-peer disclosure checks.
-- Resume after both processes restart without duplicate side effects.
-  Reject stale decisions and unauthorized artifact access.
+- Durable versioned context snapshots, explicit deltas, persistent anti-replay
+  across restarts, expiry, and crash recovery after both processes restart
+  without duplicate side effects.
 
 ## 0.8 / Delegation across operators
 

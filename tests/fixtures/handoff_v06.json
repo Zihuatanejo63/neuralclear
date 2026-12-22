@@ -1,0 +1,373 @@
+{
+  "suite": "neuralclear-handoff-v1-transport-v0.6",
+  "experimental": true,
+  "descriptor_cases": [
+    {
+      "name": "valid_v06_descriptor",
+      "valid": true,
+      "descriptor": {
+        "descriptor_version": "0.6",
+        "experimental": true,
+        "agent_id": "writer",
+        "endpoint": "https://writer.example.test/neuralclear/handoff",
+        "supported_profiles": [
+          {
+            "profile": "neuralclear-handoff-v1",
+            "versions": ["0.6"],
+            "capabilities": ["turn.jsonl", "context.explicit", "artifact.sha256"]
+          }
+        ],
+        "modalities": ["text/plain", "text/markdown", "application/octet-stream"],
+        "authentication": {
+          "required": true,
+          "schemes": ["bearer-peer-token"],
+          "peer_binding": "out-of-band-peer-credential",
+          "public_identity_verified": false,
+          "trust_notice": "HTTPS reachability does not verify public operator identity."
+        },
+        "limits": {
+          "max_frame_bytes": 65536,
+          "max_inline_context_bytes": 8192,
+          "max_artifact_bytes": 1048576,
+          "rate_limit_requests": 60,
+          "rate_limit_window_seconds": 60,
+          "session_ttl_seconds": 300,
+          "turn_timeout_seconds": 30
+        }
+      }
+    },
+    {
+      "name": "reject_false_public_identity_claim",
+      "valid": false,
+      "descriptor": {
+        "descriptor_version": "0.6",
+        "experimental": true,
+        "agent_id": "writer",
+        "endpoint": "https://writer.example.test/neuralclear/handoff",
+        "supported_profiles": [
+          {
+            "profile": "neuralclear-handoff-v1",
+            "versions": ["0.6"],
+            "capabilities": ["turn.jsonl"]
+          }
+        ],
+        "modalities": ["text/plain"],
+        "authentication": {
+          "required": true,
+          "schemes": ["bearer-peer-token"],
+          "peer_binding": "out-of-band-peer-credential",
+          "public_identity_verified": true,
+          "trust_notice": "Invalid claim."
+        },
+        "limits": {
+          "max_frame_bytes": 65536,
+          "max_inline_context_bytes": 8192,
+          "max_artifact_bytes": 1048576,
+          "rate_limit_requests": 60,
+          "rate_limit_window_seconds": 60,
+          "session_ttl_seconds": 300,
+          "turn_timeout_seconds": 30
+        }
+      }
+    },
+    {
+      "name": "reject_unauthenticated_descriptor",
+      "valid": false,
+      "descriptor": {
+        "descriptor_version": "0.6",
+        "experimental": true,
+        "agent_id": "writer",
+        "endpoint": "http://127.0.0.1:19100/neuralclear/handoff",
+        "supported_profiles": [
+          {
+            "profile": "neuralclear-handoff-v1",
+            "versions": ["0.6"],
+            "capabilities": ["turn.jsonl"]
+          }
+        ],
+        "modalities": ["text/plain"],
+        "authentication": {
+          "required": false,
+          "schemes": ["bearer-peer-token"],
+          "peer_binding": "none",
+          "public_identity_verified": false,
+          "trust_notice": "Missing auth."
+        },
+        "limits": {
+          "max_frame_bytes": 65536,
+          "max_inline_context_bytes": 8192,
+          "max_artifact_bytes": 1048576,
+          "rate_limit_requests": 60,
+          "rate_limit_window_seconds": 60,
+          "session_ttl_seconds": 300,
+          "turn_timeout_seconds": 30
+        }
+      }
+    },
+    {
+      "name": "reject_frame_limit_above_65536",
+      "valid": false,
+      "descriptor": {
+        "descriptor_version": "0.6",
+        "experimental": true,
+        "agent_id": "writer",
+        "endpoint": "http://127.0.0.1:19100/neuralclear/handoff",
+        "supported_profiles": [
+          {
+            "profile": "neuralclear-handoff-v1",
+            "versions": ["0.6"],
+            "capabilities": ["turn.jsonl"]
+          }
+        ],
+        "modalities": ["text/plain"],
+        "authentication": {
+          "required": true,
+          "schemes": ["bearer-peer-token"],
+          "peer_binding": "out-of-band-peer-credential",
+          "public_identity_verified": false,
+          "trust_notice": "Notice."
+        },
+        "limits": {
+          "max_frame_bytes": 131072,
+          "max_inline_context_bytes": 8192,
+          "max_artifact_bytes": 1048576,
+          "rate_limit_requests": 60,
+          "rate_limit_window_seconds": 60,
+          "session_ttl_seconds": 300,
+          "turn_timeout_seconds": 30
+        }
+      }
+    }
+  ],
+  "negotiation_cases": [
+    {
+      "name": "accept_exact_v06_profile_and_capabilities",
+      "valid": true,
+      "request": {
+        "profile": "neuralclear-handoff-v1",
+        "version": "0.6",
+        "capabilities": ["turn.jsonl", "context.explicit", "artifact.sha256"],
+        "modalities": ["text/plain", "text/markdown"]
+      },
+      "expected_code": null
+    },
+    {
+      "name": "decline_legacy_version_0_5_no_downgrade",
+      "valid": false,
+      "request": {
+        "profile": "neuralclear-handoff-v1",
+        "version": "0.5",
+        "capabilities": ["turn.jsonl"],
+        "modalities": ["text/plain"]
+      },
+      "expected_code": "UNSUPPORTED_VERSION"
+    },
+    {
+      "name": "decline_future_version_2_0_no_downgrade",
+      "valid": false,
+      "request": {
+        "profile": "neuralclear-handoff-v1",
+        "version": "2.0",
+        "capabilities": ["turn.jsonl"],
+        "modalities": ["text/plain"]
+      },
+      "expected_code": "UNSUPPORTED_VERSION"
+    },
+    {
+      "name": "decline_unknown_profile",
+      "valid": false,
+      "request": {
+        "profile": "neuralclear-handoff-v2",
+        "version": "0.6",
+        "capabilities": ["turn.jsonl"],
+        "modalities": ["text/plain"]
+      },
+      "expected_code": "UNSUPPORTED_VERSION"
+    },
+    {
+      "name": "decline_unsupported_capability",
+      "valid": false,
+      "request": {
+        "profile": "neuralclear-handoff-v1",
+        "version": "0.6",
+        "capabilities": ["turn.jsonl", "shell.exec"],
+        "modalities": ["text/plain"]
+      },
+      "expected_code": "UNSUPPORTED_CAPABILITY"
+    },
+    {
+      "name": "decline_unsupported_modality",
+      "valid": false,
+      "request": {
+        "profile": "neuralclear-handoff-v1",
+        "version": "0.6",
+        "capabilities": ["turn.jsonl"],
+        "modalities": ["video/mp4"]
+      },
+      "expected_code": "UNSUPPORTED_CAPABILITY"
+    }
+  ],
+  "transcript_cases": [
+    {
+      "name": "valid_5_turn_unicode_and_artifact_digest_handoff",
+      "valid": true,
+      "initiator": "editor",
+      "responder": "writer",
+      "expected_final_kind": "accept",
+      "expected_seq": 5,
+      "frames": [
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"sess_v06_01\",\"seq\":1,\"from\":\"editor\",\"to\":\"writer\",\"kind\":\"handoff\",\"text\":\"请先核实最新安排，再写一条活动通知。\",\"context\":{\"event\":\"星港工作坊\",\"room\":\"B12\",\"artifact.handbook\":\"nc-artifact:v1:id=handbook;sha256=7fe9845b3944970c789793fb587c99667e449a2d0c553b21b1a7c78ebadccc16;size=110;type=text/markdown\"}}\n",
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"sess_v06_01\",\"seq\":2,\"from\":\"writer\",\"to\":\"editor\",\"kind\":\"question\",\"text\":\"请问场地 B12 是否有更新？\",\"context\":{}}\n",
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"sess_v06_01\",\"seq\":3,\"from\":\"editor\",\"to\":\"writer\",\"kind\":\"answer\",\"text\":\"场地改为 C08，需自带电脑。\",\"context\":{\"room\":\"C08\",\"change\":\"参加者需自带电脑\"}}\n",
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"sess_v06_01\",\"seq\":4,\"from\":\"writer\",\"to\":\"editor\",\"kind\":\"deliver\",\"text\":\"星港工作坊将于 C08 举行，请参加者自带电脑。\",\"context\":{}}\n",
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"sess_v06_01\",\"seq\":5,\"from\":\"editor\",\"to\":\"writer\",\"kind\":\"accept\",\"text\":\"核对无误，验收通过。\",\"context\":{}}\n"
+      ]
+    },
+    {
+      "name": "valid_revise_then_cancel",
+      "valid": true,
+      "initiator": "editor",
+      "responder": "writer",
+      "expected_final_kind": "cancel",
+      "expected_seq": 4,
+      "frames": [
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"sess_v06_02\",\"seq\":1,\"from\":\"editor\",\"to\":\"writer\",\"kind\":\"handoff\",\"text\":\"请起草简短通知。\",\"context\":{\"room\":\"C08\"}}\n",
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"sess_v06_02\",\"seq\":2,\"from\":\"writer\",\"to\":\"editor\",\"kind\":\"deliver\",\"text\":\"初稿仍写了 B12。\",\"context\":{}}\n",
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"sess_v06_02\",\"seq\":3,\"from\":\"editor\",\"to\":\"writer\",\"kind\":\"revise\",\"text\":\"请改为 C08。\",\"context\":{\"room\":\"C08\"}}\n",
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"sess_v06_02\",\"seq\":4,\"from\":\"writer\",\"to\":\"editor\",\"kind\":\"cancel\",\"text\":\"当前模型不可用，终止协作。\",\"context\":{}}\n"
+      ]
+    },
+    {
+      "name": "reject_duplicate_json_key",
+      "valid": false,
+      "initiator": "editor",
+      "responder": "writer",
+      "frames": [
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"s_dup\",\"seq\":1,\"seq\":1,\"from\":\"editor\",\"to\":\"writer\",\"kind\":\"handoff\",\"text\":\"hi\",\"context\":{}}\n"
+      ]
+    },
+    {
+      "name": "reject_crlf_delimiter",
+      "valid": false,
+      "initiator": "editor",
+      "responder": "writer",
+      "frames": [
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"s_crlf\",\"seq\":1,\"from\":\"editor\",\"to\":\"writer\",\"kind\":\"handoff\",\"text\":\"hi\",\"context\":{}}\r\n"
+      ]
+    },
+    {
+      "name": "reject_replayed_sequence_1",
+      "valid": false,
+      "initiator": "editor",
+      "responder": "writer",
+      "frames": [
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"s_rep\",\"seq\":1,\"from\":\"editor\",\"to\":\"writer\",\"kind\":\"handoff\",\"text\":\"hi\",\"context\":{}}\n",
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"s_rep\",\"seq\":1,\"from\":\"editor\",\"to\":\"writer\",\"kind\":\"handoff\",\"text\":\"hi\",\"context\":{}}\n"
+      ]
+    },
+    {
+      "name": "reject_unexpected_context_on_deliver",
+      "valid": false,
+      "initiator": "editor",
+      "responder": "writer",
+      "frames": [
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"s_ctx\",\"seq\":1,\"from\":\"editor\",\"to\":\"writer\",\"kind\":\"handoff\",\"text\":\"hi\",\"context\":{}}\n",
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"s_ctx\",\"seq\":2,\"from\":\"writer\",\"to\":\"editor\",\"kind\":\"deliver\",\"text\":\"draft\",\"context\":{\"leaked\":\"value\"}}\n"
+      ]
+    },
+    {
+      "name": "reject_frame_after_terminal_accept",
+      "valid": false,
+      "initiator": "editor",
+      "responder": "writer",
+      "frames": [
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"s_term\",\"seq\":1,\"from\":\"editor\",\"to\":\"writer\",\"kind\":\"handoff\",\"text\":\"hi\",\"context\":{}}\n",
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"s_term\",\"seq\":2,\"from\":\"writer\",\"to\":\"editor\",\"kind\":\"deliver\",\"text\":\"done\",\"context\":{}}\n",
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"s_term\",\"seq\":3,\"from\":\"editor\",\"to\":\"writer\",\"kind\":\"accept\",\"text\":\"ok\",\"context\":{}}\n",
+        "{\"profile\":\"neuralclear-handoff-v1\",\"session\":\"s_term\",\"seq\":4,\"from\":\"writer\",\"to\":\"editor\",\"kind\":\"deliver\",\"text\":\"extra\",\"context\":{}}\n"
+      ]
+    }
+  ],
+  "artifact_policy_cases": [
+    {
+      "name": "valid_authorized_context_and_verified_artifact",
+      "valid": true,
+      "peer": "writer",
+      "allowed_keys": ["event", "artifact.handbook"],
+      "allowed_artifacts": ["handbook"],
+      "revoked_artifacts": [],
+      "max_inline_context_bytes": 256,
+      "context": {
+        "event": "星港工作坊",
+        "artifact.handbook": "nc-artifact:v1:id=handbook;sha256=7fe9845b3944970c789793fb587c99667e449a2d0c553b21b1a7c78ebadccc16;size=110;type=text/markdown"
+      },
+      "artifact_utf8": "星港工作坊筹备摘录：初稿场地 B12，发布前须向委托人确认最新场地与设备要求。\n"
+    },
+    {
+      "name": "reject_ungranted_internal_context_key",
+      "valid": false,
+      "peer": "writer",
+      "allowed_keys": ["event", "room"],
+      "allowed_artifacts": [],
+      "revoked_artifacts": [],
+      "max_inline_context_bytes": 256,
+      "context": {
+        "event": "星港工作坊",
+        "internal": "仅内部：尚未决定下一期场地"
+      },
+      "artifact_utf8": null
+    },
+    {
+      "name": "reject_revoked_artifact_reference",
+      "valid": false,
+      "peer": "writer",
+      "allowed_keys": ["artifact.handbook"],
+      "allowed_artifacts": ["handbook"],
+      "revoked_artifacts": ["handbook"],
+      "max_inline_context_bytes": 256,
+      "context": {
+        "artifact.handbook": "nc-artifact:v1:id=handbook;sha256=7fe9845b3944970c789793fb587c99667e449a2d0c553b21b1a7c78ebadccc16;size=110;type=text/markdown"
+      },
+      "artifact_utf8": "星港工作坊筹备摘录：初稿场地 B12，发布前须向委托人确认最新场地与设备要求。\n"
+    },
+    {
+      "name": "reject_artifact_sha256_mismatch",
+      "valid": false,
+      "peer": "writer",
+      "allowed_keys": ["artifact.handbook"],
+      "allowed_artifacts": ["handbook"],
+      "revoked_artifacts": [],
+      "max_inline_context_bytes": 256,
+      "context": {
+        "artifact.handbook": "nc-artifact:v1:id=handbook;sha256=7fe9845b3944970c789793fb587c99667e449a2d0c553b21b1a7c78ebadccc16;size=110;type=text/markdown"
+      },
+      "artifact_utf8": "星港工作坊筹备摘录：已被篡改的正文但凑齐相同字节长度的内容填充测试样本！！！\n"
+    },
+    {
+      "name": "reject_general_url_in_artifact_field",
+      "valid": false,
+      "peer": "writer",
+      "allowed_keys": ["artifact.handbook"],
+      "allowed_artifacts": ["handbook"],
+      "revoked_artifacts": [],
+      "max_inline_context_bytes": 256,
+      "context": {
+        "artifact.handbook": "https://attacker.example/handbook.md"
+      },
+      "artifact_utf8": null
+    },
+    {
+      "name": "reject_oversized_inline_context",
+      "valid": false,
+      "peer": "writer",
+      "allowed_keys": ["notes"],
+      "allowed_artifacts": [],
+      "revoked_artifacts": [],
+      "max_inline_context_bytes": 32,
+      "context": {
+        "notes": "这段内联上下文超过了32字节上限，应当改用基于SHA-256摘要的制品引用。"
+      },
+      "artifact_utf8": null
+    }
+  ]
+}

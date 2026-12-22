@@ -11,6 +11,7 @@ import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from neuralclear.handoff import Handoff, LIMIT
+from neuralclear.handoff_transport import ContextPolicy, HandoffChannel, PipeHandoffTransport
 
 PROJECT = {
     "event": "星港工作坊",
@@ -21,6 +22,7 @@ PROJECT = {
 SHARED = ("event", "time", "room")
 DECISION = {"room": "C08", "change": "地点改为 C08，旧地点不得再提。参加者需自带电脑。"}
 REQUIRED = ("星港工作坊", "周六", "14:00", "C08", "自带电脑")
+EDITOR_POLICY = ContextPolicy(allowed_keys={"writer": ("event", "time", "room", "change")})
 
 
 def generate(model, prompt):
@@ -78,21 +80,12 @@ def generate(model, prompt):
     return reply["choices"][0]["message"]["content"].strip()
 
 
-def read(peer, stream):
-    frame = stream.readline(LIMIT + 1)
-    if not frame:
-        raise RuntimeError("peer disconnected before completion")
-    return peer.receive(frame)
-
-
-def emit(stream, frame):
-    stream.write(frame)
-    stream.flush()
-
-
 def worker(model):
-    peer = Handoff("writer", "editor", initiator=False)
-    request = read(peer, sys.stdin.buffer)
+    channel = HandoffChannel(
+        Handoff("writer", "editor", initiator=False),
+        PipeHandoffTransport(sys.stdin.buffer, sys.stdout.buffer, max_frame_bytes=LIMIT),
+    )
+    request = channel.receive()
     facts = request["context"].copy()
     brief = request["text"] + "\n" + json.dumps(facts, ensure_ascii=False)
     question = generate(
@@ -100,9 +93,9 @@ def worker(model):
         "你是文案编辑。根据委托判断需要核实哪些信息，用一句自然的中文向委托人提问。仅输出问题。\n"
         + brief,
     )
-    emit(sys.stdout.buffer, peer.send("question", question))
+    channel.send("question", question)
     while True:
-        response = read(peer, sys.stdin.buffer)
+        response = channel.receive()
         if response["kind"] in ("accept", "cancel"):
             return
         facts.update(response["context"])
@@ -118,7 +111,7 @@ def worker(model):
             "根据交接记录完成委托，后续决定优先。只交付最终通知，原样保留活动名、时间及最新要求。\n"
             + brief,
         )
-        emit(sys.stdout.buffer, peer.send("deliver", draft))
+        channel.send("deliver", draft)
 
 
 def issues(draft):
@@ -128,16 +121,13 @@ def issues(draft):
     return errors
 
 
-def collaborate(model, incoming, outgoing, infer=generate):
-    peer = Handoff("editor", "writer", initiator=True)
-
+def collaborate_channel(model, channel, *, policy=EDITOR_POLICY, infer=generate):
     def send(kind, text, context=None):
-        frame = peer.send(kind, text, context=context)
-        emit(outgoing, frame)
+        channel.send(kind, text, context=context)
         print("editor:", text, flush=True)
 
     def receive():
-        msg = read(peer, incoming)
+        msg = channel.receive()
         print("writer:", msg["text"], flush=True)
         return msg
 
@@ -145,7 +135,12 @@ def collaborate(model, incoming, outgoing, infer=generate):
         model,
         "用一句中文委托同事为学员写一条90字以内的活动通知，请同事先向你核实最新安排。只输出委托语。",
     )
-    send("handoff", goal, {key: PROJECT[key] for key in SHARED})
+    initial_context = (
+        policy.project("writer", PROJECT, SHARED)
+        if policy is not None
+        else {key: PROJECT[key] for key in SHARED}
+    )
+    send("handoff", goal, initial_context)
     msg = receive()
     if msg["kind"] != "question":
         if msg["kind"] != "cancel":
@@ -171,6 +166,15 @@ def collaborate(model, incoming, outgoing, infer=generate):
             msg = receive()
     send("cancel", "未满足验收条件，不发布。")
     raise RuntimeError("draft rejected")
+
+
+def collaborate(model, incoming, outgoing, infer=generate):
+    channel = HandoffChannel(
+        Handoff("editor", "writer", initiator=True),
+        PipeHandoffTransport(incoming, outgoing, max_frame_bytes=LIMIT),
+        context_policy=EDITOR_POLICY,
+    )
+    return collaborate_channel(model, channel, policy=EDITOR_POLICY, infer=infer)
 
 
 def main():

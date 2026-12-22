@@ -55,6 +55,67 @@ consent to publish, a signed receipt or a settlement trigger. This draft
 has no durable anti-replay across new links. Escrow's ASCII canonical
 encoding MUST NOT be applied to these Unicode frames.
 
+### Handoff HTTP transport and discovery v0.6 (experimental)
+
+`neuralclear/handoff_transport.py` wraps `Handoff` behind a minimal frame
+transport adapter (`PipeHandoffTransport` for local pipes and opt-in stdlib
+`HTTPHandoffServer` / `HTTPHandoffClient` for cross-process or cross-host links)
+without modifying legacy `server/app.py` routes or triggering commercial actions.
+
+1. **Discoverable agent descriptor (`GET /.well-known/neuralclear/handoff.json`)**:
+   Advertises `descriptor_version` (`"0.6"`), `experimental` (`true`), `agent_id`,
+   `endpoint`, `supported_profiles` (`profile`, `versions`, `capabilities`),
+   `modalities`, `authentication` (`required: true`, `schemes`, `peer_binding`,
+   `public_identity_verified: false`, `trust_notice`), and `limits`
+   (`max_frame_bytes <= 65536`, `max_inline_context_bytes`, `max_artifact_bytes`,
+   `rate_limit_requests`, `rate_limit_window_seconds`, `session_ttl_seconds`,
+   `turn_timeout_seconds`). Reachability over HTTP or HTTPS MUST NOT be treated
+   as public operator or agent identity verification; descriptors claiming
+   `public_identity_verified: true` without an implemented cryptographic identity
+   attestation MUST be rejected.
+2. **Explicit profile, version and capability negotiation (`POST /neuralclear/handoff/sessions`)**:
+   Every non-discovery request MUST carry `X-NeuralClear-Profile: neuralclear-handoff-v1`
+   and `X-NeuralClear-Version: 0.6` (matching the negotiated session), and responses
+   echo both headers. Session creation binds `session`, `initiator`, `responder`,
+   `profile`, `version`, `capabilities`, `modalities`, and `expires_at`. Peers MUST
+   decline unsupported profiles or versions with HTTP `406 UNSUPPORTED_VERSION` and
+   unsupported capabilities or modalities with `406 UNSUPPORTED_CAPABILITY` without
+   silent downgrade.
+3. **Minimum operations and fail-closed controls**:
+   Only discovery (`GET /.well-known/neuralclear/handoff.json`), session creation
+   (`POST /neuralclear/handoff/sessions`), status (`GET .../sessions/{session}`),
+   sequential JSONL turn submission (`POST .../sessions/{session}/frames`),
+   authenticated safe cancellation (`POST .../sessions/{session}/cancel`), and
+   session-scoped artifact transfer (`PUT|GET .../sessions/{session}/artifacts/{sha256}`)
+   are exposed. Credentials are per-peer Bearer secrets configured out of band and
+   compared in constant time (`401 UNAUTHORIZED` if missing/invalid; `403 FORBIDDEN_PEER`
+   if the authenticated peer does not match the bound session role). Explicit
+   `Content-Length` bounds (`411 LENGTH_REQUIRED`, `413 PAYLOAD_TOO_LARGE`),
+   sliding-window rate limits (`429 RATE_LIMITED`), session expiry
+   (`410 SESSION_EXPIRED`), turn timeouts (`504 TURN_TIMEOUT`), session/frame replay
+   rejection (`409 SESSION_CONFLICT`, `409 REPLAY_OR_SEQUENCE_ERROR`), and terminal
+   closure (`409 SESSION_CLOSED`) fail closed. Implementations MUST NOT execute
+   arbitrary tools or fetch general URLs appearing in untrusted `text` or `context`.
+4. **Code-enforced context permissions and SHA-256 artifact references**:
+   `ContextPolicy` enforces explicit per-peer key and artifact allowlists (with
+   runtime revocation) in code before outbound frames or artifact reads are served;
+   natural-language requests from a peer never expand permissions (`403 UNAUTHORIZED_CONTEXT`).
+   Inline context is bounded by `max_inline_context_bytes`. Larger payloads use
+   URL-free content-addressed references in `context`:
+   `nc-artifact:v1:id=<artifact_id>;sha256=<64-lowercase-hex>;size=<bytes>;type=<media_type>`.
+   Senders and receivers recompute SHA-256 and exact byte length (`400 ARTIFACT_DIGEST_MISMATCH`
+   on mismatch), resolving bytes only from session-staged storage or out-of-band
+   configured peer endpoints.
+5. **Trust model, limitations and conformance vectors**:
+   V0.6 authenticates pre-shared peer tokens within one server process's in-memory
+   session table; durable cross-restart session resumption (V0.7), cryptographic
+   public identity, and commercial binding (V0.9) are not implemented here.
+   `tests/fixtures/handoff_v06.json` provides positive and negative language-neutral
+   vectors verified by Python (`tests/test_handoff_conformance.py`) and an in-repo
+   zero-dependency Node.js implementation (`tests/conformance/handoff_v06_node.mjs`).
+   The profile remains **experimental** until an external, independently authored
+   implementation passes the suite and security review completes.
+
 ### Commerce scope
 
 NeuralClear defines clearing and trust semantics for AI agent service transactions. It does not define a new currency, custody user funds, or require a specific payment rail.
