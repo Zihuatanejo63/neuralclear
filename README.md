@@ -1,6 +1,53 @@
 # NeuralClear
 
-NeuralClear is a **clearing-semantics engine plus channel adapters**, not a
+NeuralClear is an open protocol prototype for agents to **communicate,
+hand off work and optionally transact**. Two models can collaborate without
+a wallet, a shared chat history or a common model vendor.
+
+## Start with a conversation
+
+Run from the repository root with Python 3.10+ and two running local
+Chat Completions servers. Substitute the exact model names reported by each
+server. No model, API key, or network service is bundled.
+
+```sh
+python3 examples/agent_handoff.py --editor 18864:qwen3-4b --writer 18865:other-model
+```
+
+Alternatively, with an authenticated Codex CLI and an available model,
+`--writer codex:gpt-6-luna` sends the fictional workshop brief and updates
+to that external service and consumes account quota. Use only sample data.
+The writer asks for clarification; the editor supplies a changed room and a
+requirement. The writer returns a notice. The editor checks the new room,
+time, event name, laptop requirement and length, allowing one revision.
+Nothing is published or purchased. For an offline test with stub responses:
+`python3 -m unittest tests.test_handoff`.
+
+To reproduce the local/cloud experiment, start llama.cpp with your own
+Qwen3-4B GGUF in one terminal, then run the last command in a second:
+
+```sh
+llama-server -m /path/to/qwen3-4b.gguf --alias qwen3-4b --host 127.0.0.1 --port 18864 -c 4096 -np 1 --reasoning off --no-webui
+python3 examples/agent_handoff.py --editor 18864:qwen3-4b --writer codex:gpt-6-luna
+```
+
+Observed on 2026-12-17 with those configured models (fictional task,
+real inference; wording varies). The program controls turn order and review,
+not the wording of the question or the draft:
+
+> Editor: 请先向我核实最新安排，再为学员撰写一条90字以内的活动通知。
+>
+> Writer: 请问“星港工作坊”周六14:00在B12举办的安排是否仍是最新的？
+>
+> Editor: “星港工作坊”周六14:00已调整至C08举行，参加者需自带电脑。
+>
+> Writer: 星港工作坊周六 14:00 在 C08 举行，请参加者自带电脑。
+
+[Architecture](ARCHITECTURE.md) · [Wire specification](SPEC.md) · [Roadmap](ROADMAP.md)
+
+## Optional commerce
+
+The commerce layer is a **clearing-semantics engine plus channel adapters**, not a
 licensed custodian or compliance clearing service. Custody and compliance must
 be provided by licensed partners. See [deployment boundaries](docs/custody-boundaries.md)
 and the [2026-10-22 independent-assessment response](docs/protocol-gap-audit.md).
@@ -8,8 +55,6 @@ and the [2026-10-22 independent-assessment response](docs/protocol-gap-audit.md)
 Opt-in `StrictEscrowLedger` adds signed-delivery metering, evidence-bound quorum
 decisions and deterministic refunds; it does not prove service quality. Merkle
 inclusion proves integrity, not execution. TEE/ZK remain unimplemented.
-
-NeuralClear is an open clearing and trust protocol prototype for AI agent-to-agent service transactions.
 
 It standardizes how agents quote, authorize, execute, verify, settle, and dispute service transactions. NeuralClear does not issue money, custody funds, or replace payment rails; it defines the transaction semantics around agent services.
 

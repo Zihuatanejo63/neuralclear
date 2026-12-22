@@ -4,6 +4,59 @@ Status: prototype draft.
 
 ## 0. Scope
 
+NeuralClear lets agents exchange work without sharing a runtime. The
+handoff profile below is independent of the commercial roles in sections
+1-14 and the escrow profile in Appendix A. Implementing one does not imply
+support for the others. No message in a handoff authorizes a purchase.
+
+### Handoff v1 (experimental, normative)
+
+One trusted, ordered, full-duplex link per session. Configure two distinct
+peer IDs and the initiator out of band. For stdio use one pipe in each
+direction; stdout carries frames only. No discovery, authentication or
+resumption is implied. A transport MUST bind peers before accepting messages.
+
+Each frame MUST be a single UTF-8 JSON object terminated by LF, at most
+65,536 bytes including LF. No BOM, literal CR, embedded raw LF, duplicate
+keys, unpaired surrogates or extra fields. Member order is irrelevant.
+All eight fields are required. Example conversation (one frame per line):
+
+```jsonl
+{"profile":"neuralclear-handoff-v1","session":"s1","seq":1,"from":"a","to":"b","kind":"handoff","text":"写一条活动通知。","context":{"room":"B12"}}
+{"profile":"neuralclear-handoff-v1","session":"s1","seq":2,"from":"b","to":"a","kind":"question","text":"地点确认了吗？","context":{}}
+{"profile":"neuralclear-handoff-v1","session":"s1","seq":3,"from":"a","to":"b","kind":"answer","text":"已改到 C08。","context":{"room":"C08"}}
+{"profile":"neuralclear-handoff-v1","session":"s1","seq":4,"from":"b","to":"a","kind":"deliver","text":"请到 C08 参加活动。","context":{}}
+{"profile":"neuralclear-handoff-v1","session":"s1","seq":5,"from":"a","to":"b","kind":"accept","text":"地点正确。","context":{}}
+```
+
+- Profile MUST equal `neuralclear-handoff-v1`. Session, from, to and context
+  keys match ASCII `[A-Za-z0-9._-]{1,128}`. The initiator chooses a fresh
+  session ID. The first valid frame binds the responder to it.
+- Strictly alternate senders. One shared integer seq starts at 1 and
+  increments by one per frame. Reject replays, gaps, misrouting and wrong
+  turns without advancing. Invalid frames fail locally; do not interpret
+  them as text or silently downgrade. EOF before a terminal frame is abort.
+- Text is nonblank natural language. Context is a flat object of nonblank
+  strings explicitly selected for this peer, empty except on handoff,
+  answer or revise. Later entries replace earlier values by key.
+  Context is untrusted data, never credentials, executable instructions or
+  grants. Do not implicitly forward private memory to another peer.
+
+| Last frame | Next sender | Permitted next frame |
+|---|---|---|
+| none | initiator | handoff |
+| handoff, answer, revise | responder | question, deliver, cancel |
+| question | initiator | answer, cancel |
+| deliver | initiator | accept, revise, cancel |
+| accept, cancel | neither | terminal |
+
+Acceptance concerns only the latest delivery. It is not proof of truth,
+consent to publish, a signed receipt or a settlement trigger. This draft
+has no durable anti-replay across new links. Escrow's ASCII canonical
+encoding MUST NOT be applied to these Unicode frames.
+
+### Commerce scope
+
 NeuralClear defines clearing and trust semantics for AI agent service transactions. It does not define a new currency, custody user funds, or require a specific payment rail.
 
 The protocol coordinates:
