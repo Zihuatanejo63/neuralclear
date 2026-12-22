@@ -1,71 +1,65 @@
 # NeuralClear roadmap
 
-Milestones are acceptance gates, not promises of releases. The personal OS
-("The One") is outside scope. Keep every non-commercial interaction usable
+Milestones are acceptance gates, not promises of commercial custody. The
+personal AI OS (**The One**, see [VISION.md](VISION.md)) remains a separate
+future project outside this repository. Every non-commercial interaction works
 without a ledger.
 
-## Existing foundation (0.1-0.4 workstreams)
+## Existing foundation (0.1-0.4 workstreams — preserved)
 
-Preserve the Python SDK, HTTP sandbox, registry, SQLite, CLI, dashboard,
-credits, signed mandates, escrow-v1 fixtures and independent verifier.
-Stripe test evidence is not production custody. Stablecoin and x402
-integration remain proposals. Review sibling gateway branches separately;
-do not mix credit balances with fiat or assume branches are merged to `main`.
+Python SDK, HTTP sandbox (`server/app.py`), registry, SQLite, CLI, dashboard,
+credits, signed mandates, `neuralclear-escrow-v1` fixtures, Stripe test-mode
+channel adapter, and independent offline verifier (`neuralclear.verify`).
 
-## 0.5 / Bilateral handoff (completed local baseline)
+## 0.5 / Bilateral handoff (completed)
 
-- Two independent processes exchange natural language and selected facts over
-  bounded UTF-8 JSONL frames (`neuralclear/handoff.py`, `examples/agent_handoff.py`).
-- A clarification changes the final output; an invalid draft gets a revision
-  or cancellation. No private note, payment, tool permission or shared memory.
-- Verified with two different models and offline transport regression tests.
+- Stdlib `neuralclear/handoff.py` turn state machine and two-process pipe demo
+  (`examples/agent_handoff.py`, `tests/test_handoff.py`).
 
-## 0.6 / Interoperable network transport (experimental, implemented in repo)
+## 0.6 / Interoperable network transport (completed)
 
-- Minimal transport adapter (`HandoffTransport`, `PipeHandoffTransport`) plus
-  opt-in stdlib HTTP server/client (`HTTPHandoffServer`, `HTTPHandoffClient` in
-  `neuralclear/handoff_transport.py`), preserving legacy `server/app.py` routes
-  and the local-pipe demo.
-- Discoverable agent descriptor (`GET /.well-known/neuralclear/handoff.json`)
-  advertising endpoint, supported profiles/versions/capabilities, modalities,
-  authentication requirement (`public_identity_verified: false`), and operational
-  limits, with fail-closed version/capability negotiation (`406`, no downgrade).
-- Code-enforced per-peer `ContextPolicy`, revocable SHA-256 `ArtifactRef`
-  transfer (`nc-artifact:v1:...`), peer-bound auth, payload/rate limits, session
-  expiry, replay rejection, turn timeouts, safe cancellation, and zero general
-  URL fetching or tool execution (`tests/test_handoff_transport.py`).
-- Language-neutral positive/negative vectors (`tests/fixtures/handoff_v06.json`)
-  validated by Python and an in-repo zero-dependency Node.js validator plus live
-  Node-to-Python HTTP interop (`tests/conformance/handoff_v06_node.mjs`,
-  `tests/test_handoff_conformance.py`).
-- **Remaining before lifting experimental status**: validation by an external,
-  independently authored implementation, A2A adapter mapping, signed remote
-  delivery byte binding for strict gateway integration, and controlled latency/
-  token/completion benchmarks across UI, direct API, and handoff.
+- `PipeHandoffTransport` and opt-in stdlib HTTP server/client
+  (`neuralclear/handoff_transport.py`, `examples/agent_handoff_http.py`).
+- Discoverable agent descriptor (`/.well-known/neuralclear/handoff.json`) with
+  `public_identity_verified: false`, `406` no-downgrade version negotiation,
+  code-enforced `ContextPolicy`, and SHA-256 `ArtifactRef` transfers
+  (`tests/test_handoff_transport.py`, `tests/fixtures/handoff_v06.json`).
 
-## 0.7 / Resumable work
+## 0.7 / Resumable work (completed)
 
-- Durable versioned context snapshots, explicit deltas, persistent anti-replay
-  across restarts, expiry, and crash recovery after both processes restart
-  without duplicate side effects.
+- Domain-separated Ed25519 HTTP request authentication (`NeuralClear/handoff-auth/v1`),
+  hash-chained `fsync`ed `ResumableSessionStore`, versioned `ContextSnapshot`
+  deltas, dual-process restart resumption without duplicate model execution,
+  stale-version rejection (`409 STALE_CONTEXT_VERSION`), and `202` async turn
+  polling (`neuralclear/handoff_resumable.py`, `tests/test_handoff_v07.py`).
 
-## 0.8 / Delegation across operators
+## 0.8 / Delegation across operators (completed)
 
-- Select peers by declared constraints, availability and evidence.
-  Bound delegation depth, cost and time. Do not hold tenant locks during
-  remote inference. Test isolation with slow and failing peers.
+- Ed25519 attenuated delegation chains (`NeuralClear/delegation/v1`) bounding
+  `max_depth`, `deadline`, `cost_limit`, and `allowed_context_keys`, peer
+  selection by declared constraints/evidence, A2A Agent Card round-trip
+  mapping, and lock-free concurrent fan-out isolating slow/failing peers
+  (`neuralclear/handoff_delegation.py`, `tests/test_handoff_v08.py`).
 
-## 0.9 / Optional commercial binding
+## 0.9 / Optional commercial binding (completed)
 
-- Bind accepted quotes, mandates, meter events and delivery digests to
-  specific collaborations. Test both dispute and normal settlement and
-  verify receipts independently. No charge from chat alone.
-- Reconcile processor events separately. Require licensed partners for
-  custody and compliance. Retain a free profile in the same release.
+- 1-to-1 signed session-to-escrow binding (`NeuralClear/commerce-bind/v1`)
+  connecting `Handoff` with `SignedMandate` and `StrictEscrowLedger`, Ed25519
+  provider delivery byte verification (`NeuralClear/result/v1`), normal and
+  `k-of-n` disputed settlement verified via `neuralclear.verify`, while keeping
+  free collaboration ledger-free and chat `"accept"` non-monetary
+  (`neuralclear/handoff_commerce.py`, `tests/test_handoff_v09.py`).
 
-## 1.0 / Independent implementations
+## 1.0 / Multi-language reference candidate (`1.0-rc1` — completed in repo)
 
-Two unrelated teams can collaborate from the spec alone across languages,
-recover from dropped messages and prove compatible error handling. Publish
-conformance results, security review and version negotiation rules before
-declaring a stable protocol.
+- Zero-dependency JavaScript/Node.js reference server, client, and escrow
+  verifier (`sdk_js/neuralclear_v1.mjs`) interoperating bi-directionally with
+  Python over version `1.0`, recovering from fault-injected dropped HTTP
+  responses without duplicate model execution, proving an identical 8-case
+  error matrix, and verifying all frozen `escrow_v1.json` vectors
+  (`tests/test_handoff_v10.py`, [audit report](docs/v1-conformance-and-security-audit.md)).
+- **External governance gates before removing `experimental: true`**:
+  1. Conformance validation by an unrelated external team from `SPEC.md` alone.
+  2. External third-party cryptographic/security review and constant-time key
+     backends for production deployments.
+  3. Licensed custody/compliance partners for any real-money settlement rail.

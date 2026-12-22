@@ -37,7 +37,7 @@ from .handoff_resumable import (
 )
 
 TRANSPORT_VERSION = "0.6"
-SUPPORTED_VERSIONS = ("0.6", "0.7")
+SUPPORTED_VERSIONS = ("0.6", "0.7", "1.0")
 DISCOVERY_PATH = "/.well-known/neuralclear/handoff.json"
 HANDOFF_BASE_PATH = "/neuralclear/handoff"
 SESSIONS_PATH = f"{HANDOFF_BASE_PATH}/sessions"
@@ -2031,6 +2031,8 @@ class HTTPHandoffClient:
         session_store: ResumableSessionStore | None = None,
         local_artifact_server: HTTPHandoffServer | None = None,
         timeout: float = 30.0,
+        auto_retry_on_drop: bool = False,
+        max_retries: int = 2,
     ):
         self.local_agent_id = _check_id(local_agent_id, "local_agent_id")
         clean_url = _check_endpoint_url(base_or_endpoint_url)
@@ -2055,6 +2057,8 @@ class HTTPHandoffClient:
         self.session_store = session_store
         self.local_artifact_server = local_artifact_server
         self.timeout = float(timeout)
+        self.auto_retry_on_drop = bool(auto_retry_on_drop)
+        self.max_retries = max(0, int(max_retries))
 
         self.peer_descriptor: dict[str, object] | None = None
         self.handoff: Handoff | None = None
@@ -2287,19 +2291,31 @@ class HTTPHandoffClient:
             if rec is not None and len(rec.frames) < int(msg["seq"]):
                 self.session_store.record_frame(self.handoff.session, frame)
 
-        extra = (
-            {HEADER_EXPECTED_CTX_VERSION: str(if_context_version)}
-            if if_context_version is not None
-            else None
-        )
-        _, headers, raw = self._request(
-            "POST",
-            f"{self.endpoint_url}/sessions/{self.handoff.session}/frames",
-            body=frame,
-            content_type="application/x-ndjson; charset=utf-8",
-            extra_headers=extra,
-            max_response_bytes=LIMIT,
-        )
+        base_extra: dict[str, str] = {}
+        if if_context_version is not None:
+            base_extra[HEADER_EXPECTED_CTX_VERSION] = str(if_context_version)
+
+        attempts = 1 + (self.max_retries if (self.auto_retry_on_drop and self.version != "0.6") else 0)
+        headers: Mapping[str, str] = {}
+        raw = b""
+        for attempt in range(attempts):
+            call_extra = dict(base_extra)
+            if attempt > 0:
+                call_extra["X-NeuralClear-Retry"] = "idempotent"
+            try:
+                _, headers, raw = self._request(
+                    "POST",
+                    f"{self.endpoint_url}/sessions/{self.handoff.session}/frames",
+                    body=frame,
+                    content_type="application/x-ndjson; charset=utf-8",
+                    extra_headers=call_extra or None,
+                    max_response_bytes=LIMIT,
+                )
+                break
+            except TimeoutError:
+                if attempt + 1 >= attempts:
+                    raise
+
         if msg["kind"] not in ("accept", "cancel"):
             self._pending_reply.append(raw)
         elif headers.get("X-NeuralClear-Terminal") != "true":

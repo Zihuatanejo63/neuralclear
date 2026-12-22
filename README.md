@@ -43,33 +43,39 @@ not the wording of the question or the draft:
 >
 > Writer: 星港工作坊周六 14:00 在 C08 举行，请参加者自带电脑。
 
-### Cross-network HTTP handoff (V0.6, experimental)
+### Cross-network HTTP, resumption, delegation & cross-language SDK (V0.6–V1.0-rc1)
 
-`neuralclear/handoff_transport.py` adds an opt-in, stdlib-only HTTP transport
-around the same `Handoff` state machine while leaving legacy `server/app.py`
-routes untouched:
+Around the same `Handoff` state machine, stdlib modules in `neuralclear/` and a
+zero-dependency Node.js implementation in `sdk_js/neuralclear_v1.mjs` provide
+(without altering legacy `server/app.py` routes):
+
+- **V0.6 Network Transport** (`neuralclear/handoff_transport.py`): Agent
+  descriptor discovery (`/.well-known/neuralclear/handoff.json`), `406`
+  no-downgrade version negotiation (`0.6`, `0.7`, `1.0`), code-enforced
+  `ContextPolicy`, and URL-free SHA-256 `ArtifactRef` transfers.
+- **V0.7 Identity & Resumption** (`neuralclear/handoff_resumable.py`): Ed25519
+  HTTP request signing, `fsync`ed hash-chained `ResumableSessionStore` context
+  snapshots, crash-restart resumption, and `202` async turn polling.
+- **V0.8 Multi-Hop Delegation** (`neuralclear/handoff_delegation.py`): Ed25519
+  attenuated delegation chains (`max_depth`, `deadline`, `cost_limit`, scoped
+  keys), lock-free peer isolation, and A2A Agent Card mapping.
+- **V0.9 Optional Commercial Binding** (`neuralclear/handoff_commerce.py`):
+  1-to-1 signed binding between `Handoff` sessions, `SignedMandate`, and
+  `StrictEscrowLedger` with Ed25519 delivery digest verification (free handoff
+  needs no ledger; chat `"accept"` never triggers charges).
+- **V1.0 Cross-Language Interop & Recovery** (`sdk_js/neuralclear_v1.mjs`):
+  Bi-directional Python↔Node.js HTTP `1.0` collaboration, dropped-message
+  idempotent recovery (`X-NeuralClear-Retry: idempotent`), compatible error
+  codes, and cross-language `escrow_v1.json` receipt verification.
 
 ```sh
 python3 examples/agent_handoff_http.py --editor 18864:qwen3-4b --writer 18865:other-model
-```
-
-Two separate processes run authenticated HTTP endpoints, discover
-`/.well-known/neuralclear/handoff.json`, negotiate `neuralclear-handoff-v1`
-version `0.6` (declining unsupported versions without downgrade), enforce
-per-peer `ContextPolicy` permissions in code, and exchange larger attachments
-via URL-free SHA-256 `ArtifactRef` digests rather than inline message bytes.
-An HTTP or HTTPS endpoint URL does not imply verified public identity; peer
-credentials are bound out of band, untrusted URLs in messages are never
-fetched, and handoff acceptance never triggers charges or escrow release.
-
-Offline transport and cross-language conformance checks (no API keys required):
-
-```sh
-python3 -m unittest tests.test_handoff tests.test_handoff_transport tests.test_handoff_conformance
+python3 -B -m unittest discover -v
 node tests/conformance/handoff_v06_node.mjs --vectors tests/fixtures/handoff_v06.json
+node sdk_js/neuralclear_v1.mjs --verify-escrow-vectors tests/fixtures/escrow_v1.json
 ```
 
-[Architecture](ARCHITECTURE.md) · [Wire specification](SPEC.md) · [Roadmap](ROADMAP.md)
+[Vision](VISION.md) · [Architecture](ARCHITECTURE.md) · [Wire specification](SPEC.md) · [Roadmap](ROADMAP.md) · [V1.0 Conformance & Security Review](docs/v1-conformance-and-security-audit.md)
 
 ## Optional commerce
 
@@ -242,13 +248,13 @@ NeuralClear is intended to compose with these protocols, not replace them.
 
 ## Current Status
 
-Current stage: V0.6 experimental cross-network handoff transport (`neuralclear-handoff-v1` @ `0.6`) plus V0.4 clearing sandbox and opt-in `neuralclear-escrow-v1` engine.
+Current stage: V1.0 multi-language reference candidate (`1.0-rc1`: V0.5–V1.0 Handoff transport, Ed25519 identity/resumption, bounded delegation, optional `StrictEscrowLedger` binding, and Python + Node.js reference implementations complete).
 
-Next milestone: V0.7 resumable context snapshots and external independent implementation review.
+Next milestone: External unrelated-team conformance sign-off, third-party security review, and separate **The One** personal AI OS project ([VISION.md](VISION.md)).
 
-Prototype only. Not production ready.
+Reference implementation only. Not a licensed custodian or production financial clearinghouse.
 
-This repository does not implement real custody, compliance clearing, verified public PKI identity from endpoint URLs, real TEE attestation, real ZK verification, identity recovery, finality guarantees, or subjective quality arbitration. Treat the handoff profile as experimental until an external independent implementation passes the conformance vectors and security review completes.
+This repository does not implement real custody, compliance clearing, verified public PKI identity from endpoint URLs, real TEE attestation, real ZK verification, identity recovery, finality guarantees, or subjective quality arbitration. Keep `experimental: true` until an external unrelated team validates `SPEC.md` and security review completes.
 
 Suggested GitHub About text:
 
