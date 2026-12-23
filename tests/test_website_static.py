@@ -45,5 +45,5 @@ class WebsiteTests(unittest.TestCase):
         content = (ROOT / "index.html").read_text() + (ROOT / "site.js").read_text()
         for stale in ("127/127", "LIVE OUTPUT", "No frozen money, ever", "/Users/"):
             self.assertNotIn(stale, content)
-        self.assertIn("2026-10-29", content)
+        self.assertIn("1bb6ff5", content)
         self.assertIn("54bd57f", content)
