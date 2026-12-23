@@ -31,7 +31,7 @@ import urllib.request
 
 from .core import ProtocolError
 from .crypto_accel import sign as ed25519_sign, verify as ed25519_verify
-from .handoff import PROFILE
+from .handoff import LIMIT, PROFILE
 from .handoff_resumable import (
     HEADER_IDENTITY,
     HEADER_NONCE,
@@ -760,10 +760,45 @@ class SharedContextHTTPServer:
         )
         return caller_peer, verified_grant
 
+    def _read_bounded_body(
+        self, handler: BaseHTTPRequestHandler, method: str, max_bytes: int = LIMIT
+    ) -> bytes:
+        if handler.headers.get("Transfer-Encoding") is not None:
+            handler.close_connection = True
+            raise HTTPHandoffError(
+                "LENGTH_REQUIRED",
+                "chunked transfer encoding is rejected; explicit Content-Length required",
+                status_code=411,
+            )
+        raw_len = handler.headers.get("Content-Length")
+        if method in ("GET", "HEAD", "DELETE"):
+            if raw_len not in (None, "0"):
+                raise HTTPHandoffError("INVALID_REQUEST", "GET must not carry body", status_code=400)
+            return b""
+        if raw_len is None:
+            raise HTTPHandoffError("LENGTH_REQUIRED", "Content-Length required", status_code=411)
+        if not raw_len.isdigit():
+            handler.close_connection = True
+            raise HTTPHandoffError("INVALID_REQUEST", "invalid Content-Length", status_code=400)
+        length = int(raw_len)
+        if length <= 0:
+            raise HTTPHandoffError("INVALID_REQUEST", "empty request body", status_code=400)
+        if length > max_bytes:
+            handler.close_connection = True
+            raise HTTPHandoffError(
+                "PAYLOAD_TOO_LARGE",
+                f"payload length {length} exceeds limit {max_bytes}",
+                status_code=413,
+            )
+        body = handler.rfile.read(length)
+        if len(body) != length:
+            handler.close_connection = True
+            raise HTTPHandoffError("INVALID_REQUEST", "truncated request body", status_code=400)
+        return body
+
     def _dispatch(self, handler: BaseHTTPRequestHandler, method: str) -> None:
         try:
-            clen = int(handler.headers.get("Content-Length", "0"))
-            body = handler.rfile.read(clen) if clen > 0 else b""
+            body = self._read_bounded_body(handler, method, max_bytes=LIMIT)
             caller, grant = self._authenticate_and_authorize(handler, method, body)
 
             parsed = urllib.parse.urlsplit(handler.path)
@@ -881,14 +916,20 @@ class SharedContextHTTPClient:
         keypair: PeerKeyPair,
         grant: Mapping[str, object],
         timeout: float = 10.0,
+        allow_loopback: bool = True,
+        allow_private: bool = True,
     ):
+        from .network_guard import build_ssrf_safe_opener
+
         self.base_url = _check_endpoint_url(base_url)
         self.vault_id = _check_id(vault_id, "vault_id")
         self.keypair = keypair
         self.grant = dict(grant)
         self.grant_header = encode_grant_header(self.grant)
         self.timeout = timeout
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self._opener = build_ssrf_safe_opener(
+            allow_loopback=allow_loopback, allow_private=allow_private
+        )
         self.local_revision = 0
         self.local_entries: dict[str, str] = {}
         self.local_artifacts: dict[str, ArtifactRef] = {}

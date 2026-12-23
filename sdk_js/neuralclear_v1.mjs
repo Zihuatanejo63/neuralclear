@@ -27,7 +27,7 @@ const MAX_SAFE = 9007199254740991;
 const ED25519_PKCS8_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
 
-const ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
+const ID_RE = /^(?!\.\.?$)[A-Za-z0-9._-]{1,128}$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const MEDIA_RE = /^[a-z0-9][a-z0-9.+-]{0,63}\/[a-z0-9][a-z0-9.+-]{0,63}$/;
 const ARTIFACT_PREFIX = "nc-artifact:v1:";
@@ -529,6 +529,7 @@ export function verifyHttpRequest(
 function assertNoDuplicateKeys(text) {
   let i = 0;
   const n = text.length;
+  const MAX_DEPTH = 64;
   const skip = () => {
     while (i < n && " \t\n\r".includes(text[i])) i++;
   };
@@ -539,13 +540,44 @@ function assertNoDuplicateKeys(text) {
     while (i < n) {
       const c = text[i++];
       if (c === '"') return s;
+      const code = c.charCodeAt(0);
+      if (code < 0x20) throw new Error("unescaped control char");
+      if (code >= 0xd800 && code <= 0xdfff) {
+        if (code <= 0xdbff && i < n) {
+          const low = text.charCodeAt(i);
+          if (low >= 0xdc00 && low <= 0xdfff) {
+            s += c + text[i++];
+            continue;
+          }
+        }
+        throw new Error("unpaired literal UTF-16 surrogate");
+      }
       if (c === "\\") {
         const e = text[i++];
         if (e === "u") {
           const h = text.slice(i, i + 4);
           if (!/^[0-9a-fA-F]{4}$/.test(h)) throw new Error("bad escape");
-          s += String.fromCharCode(parseInt(h, 16));
+          const u = parseInt(h, 16);
           i += 4;
+          if (u === 0) throw new Error("NUL character forbidden");
+          if (u >= 0xdc00 && u <= 0xdfff) {
+            throw new Error("unpaired low UTF-16 surrogate");
+          }
+          if (u >= 0xd800 && u <= 0xdbff) {
+            if (text.slice(i, i + 2) !== "\\u") {
+              throw new Error("unpaired high UTF-16 surrogate");
+            }
+            const h2 = text.slice(i + 2, i + 6);
+            if (!/^[0-9a-fA-F]{4}$/.test(h2)) throw new Error("bad low surrogate escape");
+            const u2 = parseInt(h2, 16);
+            if (u2 < 0xdc00 || u2 > 0xdfff) {
+              throw new Error("invalid UTF-16 surrogate pair");
+            }
+            i += 6;
+            s += String.fromCharCode(u, u2);
+            continue;
+          }
+          s += String.fromCharCode(u);
         } else {
           s += e;
         }
@@ -555,7 +587,8 @@ function assertNoDuplicateKeys(text) {
     }
     throw new Error("unterminated string");
   };
-  const val = () => {
+  const val = (depth) => {
+    if (depth > MAX_DEPTH) throw new Error("JSON depth exceeded");
     skip();
     const c = text[i];
     if (c === "{") {
@@ -573,7 +606,7 @@ function assertNoDuplicateKeys(text) {
         seen.add(k);
         skip();
         if (text[i++] !== ":") throw new Error("expected colon");
-        val();
+        val(depth + 1);
         skip();
         if (text[i] === "}") {
           i++;
@@ -589,7 +622,7 @@ function assertNoDuplicateKeys(text) {
         return;
       }
       while (true) {
-        val();
+        val(depth + 1);
         skip();
         if (text[i] === "]") {
           i++;
@@ -603,9 +636,16 @@ function assertNoDuplicateKeys(text) {
       const start = i;
       while (i < n && !",}]\t\r\n ".includes(text[i])) i++;
       if (i === start) throw new Error("empty token");
+      const tok = text.slice(start, i);
+      if (/^-?\d+$/.test(tok)) {
+        const bi = BigInt(tok);
+        if (bi < -BigInt(MAX_SAFE) || bi > BigInt(MAX_SAFE)) {
+          throw new Error("integer exceeds IEEE-754 MAX_SAFE_INTEGER");
+        }
+      }
     }
   };
-  val();
+  val(0);
   skip();
   if (i !== n) throw new Error("trailing JSON");
 }
@@ -751,6 +791,8 @@ export class NodeHandoffServer {
     this.artifacts = new Map();
     this.replayGuard = new NodeReplayGuard(30, 16384);
     this.server = http.createServer((req, res) => this._handle(req, res));
+    this.server.headersTimeout = 10000;
+    this.server.requestTimeout = 15000;
   }
 
   async start(port = 0, host = "127.0.0.1") {
@@ -1389,8 +1431,12 @@ export function decodeBinaryNcbf(frameBuf) {
   if (!CAUSAL_KINDS.has(headerObj.kind)) {
     throw new ProtocolError("INVALID_NCBF", `unsupported causal kind ${headerObj.kind}`, 400);
   }
-  if (!Number.isInteger(headerObj.stream_seq) || headerObj.stream_seq < 1) {
-    throw new ProtocolError("INVALID_NCBF", "stream_seq must be positive integer", 400);
+  if (
+    !Number.isInteger(headerObj.stream_seq) ||
+    headerObj.stream_seq < 1 ||
+    headerObj.stream_seq > MAX_SAFE
+  ) {
+    throw new ProtocolError("INVALID_NCBF", "stream_seq must be safe positive integer", 400);
   }
   const inReplyTo = headerObj.in_reply_to ?? "";
   const supersedes = headerObj.supersedes ?? "";
@@ -1565,7 +1611,12 @@ async function runCli() {
     const disc = await rawHttp("GET", `${baseUrl}/.well-known/neuralclear/handoff.json`);
     const desc = parseStrictJsonBytes(disc.body);
     const endpoint = desc.endpoint;
-    const epPath = new URL(endpoint).pathname;
+    const baseOrigin = new URL(baseUrl).origin;
+    const epUrl = new URL(endpoint);
+    if (epUrl.origin !== baseOrigin) {
+      throw new ProtocolError("CROSS_ORIGIN_ENDPOINT_FORBIDDEN", "descriptor endpoint origin mismatch", 400);
+    }
+    const epPath = epUrl.pathname;
 
     const sm = new HandoffStateMachine("node_initiator", desc.agent_id, true);
     const sessBody = Buffer.from(

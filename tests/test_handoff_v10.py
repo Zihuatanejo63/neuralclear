@@ -276,6 +276,13 @@ class HandoffV10CrossLanguageAndRecoveryTests(unittest.TestCase):
                         resp_status = exc.code
                         resp_hdrs = list(exc.headers.items())
 
+                    # Rewrite descriptor endpoint to proxy_url so all session & frame requests traverse DropOnceProxy!
+                    if method == "GET" and self.path.startswith("/.well-known/"):
+                        resp_body = resp_body.replace(
+                            target_url.encode("utf-8"),
+                            f"http://127.0.0.1:{self.server.server_address[1]}".encode("utf-8"),
+                        )
+
                     # Drop the response on the first POST to /frames AFTER server already processed it!
                     if method == "POST" and self.path.endswith("/frames") and not dropped_once[0]:
                         dropped_once[0] = True
@@ -284,8 +291,15 @@ class HandoffV10CrossLanguageAndRecoveryTests(unittest.TestCase):
 
                     self.send_response(resp_status)
                     for k, v in resp_hdrs:
-                        if k.lower() not in ("transfer-encoding", "connection", "server", "date"):
+                        if k.lower() not in (
+                            "transfer-encoding",
+                            "connection",
+                            "server",
+                            "date",
+                            "content-length",
+                        ):
                             self.send_header(k, v)
+                    self.send_header("Content-Length", str(len(resp_body)))
                     self.end_headers()
                     self.wfile.write(resp_body)
 
@@ -312,6 +326,7 @@ class HandoffV10CrossLanguageAndRecoveryTests(unittest.TestCase):
                         timeout=15,
                     )
                     self.assertEqual(node_client_run.returncode, 0, node_client_run.stderr)
+                    self.assertTrue(dropped_once[0], "DropOnceProxy never fired for Node client!")
                     self.assertIn("NODE_V10_CLIENT_OK seq=5", node_client_run.stdout)
                     # Model ran exactly TWICE (question + deliver), NOT 3 times despite dropped Turn 1 response!
                     self.assertEqual(py_model_calls[0], 2)
@@ -331,6 +346,7 @@ class HandoffV10CrossLanguageAndRecoveryTests(unittest.TestCase):
                     )
                     rec_ch = rec_client.connect(expected_peer_id="py_responder")
                     rec_ch.send("handoff", "测试断包自动恢复", context={"room": "B12"})
+                    self.assertTrue(dropped_once[0], "DropOnceProxy never fired for Python client!")
                     q2 = rec_ch.receive()
                     self.assertEqual(q2["kind"], "question")
                     rec_ch.send("answer", "改为 C08", context={"room": "C08"})

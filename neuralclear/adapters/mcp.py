@@ -221,6 +221,9 @@ class MCPStdioServer:
         return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
 
 
+_SAFE_ENV_KEYS = ("PATH", "LANG", "LC_ALL", "PYTHONPATH", "SYSTEMROOT", "TMPDIR", "TEMP", "TMP")
+
+
 class MCPStdioClient:
     """Zero-dependency MCP JSON-RPC 2.0 client driving a child MCP process or stdio streams."""
 
@@ -232,16 +235,26 @@ class MCPStdioClient:
         outgoing: BinaryIO | None = None,
         cwd: str | None = None,
         timeout: float = 10.0,
+        extra_env: Mapping[str, str] | None = None,
     ):
+        import os as _os
+
         self.timeout = timeout
         self._proc: subprocess.Popen[bytes] | None = None
         if command is not None:
+            # Strip host secrets (API keys, private seeds, tokens) from child MCP environment!
+            clean_env = {k: _os.environ[k] for k in _SAFE_ENV_KEYS if k in _os.environ}
+            if extra_env:
+                for ek, ev in extra_env.items():
+                    clean_env[str(ek)] = str(ev)
             self._proc = subprocess.Popen(
                 list(command),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                # Prevent 64KB OS stderr pipe buffer deadlock when child tools log verbosely!
+                stderr=subprocess.DEVNULL,
                 cwd=cwd,
+                env=clean_env,
             )
             assert self._proc.stdout is not None and self._proc.stdin is not None
             self._in = self._proc.stdout
@@ -268,11 +281,20 @@ class MCPStdioClient:
                 break
             if not line:
                 break
+            if len(line) > MAX_JSONRPC_LINE_BYTES:
+                # Drain remainder of oversized line so trailing bytes never masquerade as a new frame!
+                while line and not line.endswith(b"\n") and not self._closed:
+                    try:
+                        line = self._in.readline(MAX_JSONRPC_LINE_BYTES)
+                    except (OSError, ValueError):
+                        return
+                continue
             try:
                 msg = json.loads(line.decode("utf-8"))
             except (UnicodeError, json.JSONDecodeError):
                 continue
-            if isinstance(msg, dict) and isinstance(msg.get("id"), int):
+            # Use strict `type(...) is int` so boolean `{"id": true}` NEVER hijacks `req_id == 1`!
+            if isinstance(msg, dict) and type(msg.get("id")) is int:
                 with self._lock:
                     q = self._pending.get(msg["id"])
                 if q is not None:
@@ -373,18 +395,27 @@ class MCPStdioClient:
                 return
             self._closed = True
         if self._proc is not None:
-            for stream in (self._proc.stdin, self._proc.stdout, self._proc.stderr):
+            # CRITICAL: Terminate/kill child process FIRST so the OS kernel closes child pipe ends
+            # and wakes `_reader` out of `BufferedReader.readline()`—calling `stdout.close()` while
+            # `_reader` holds the C `_io.BufferedReader` lock deadlocks the Python runtime!
+            try:
+                if self._proc.stdin is not None:
+                    self._proc.stdin.close()
+            except OSError:
+                pass
+            self._proc.terminate()
+            try:
+                self._proc.wait(timeout=1.5)
+            except subprocess.TimeoutExpired:
+                self._proc.kill()
+                self._proc.wait(timeout=1.0)
+            self._reader.join(timeout=1.0)
+            for stream in (self._proc.stdout, self._proc.stderr):
                 if stream is not None:
                     try:
                         stream.close()
                     except OSError:
                         pass
-            self._proc.terminate()
-            try:
-                self._proc.wait(timeout=2.0)
-            except subprocess.TimeoutExpired:
-                self._proc.kill()
-                self._proc.wait(timeout=1.0)
 
     def __enter__(self) -> "MCPStdioClient":
         return self

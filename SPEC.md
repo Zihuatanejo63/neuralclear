@@ -167,6 +167,29 @@ modifying legacy `server/app.py` routes.
      `CausalEnvelope` defines a wire-independent `semantic_digest` (`NeuralClear/causal-envelope/v1\n`)
      identical across `JSON-UTF8` and zero-Base64 binary frames:
      `NCBF\x01 || Flags(1B=0) || HeaderLen(u32be) || PayloadLen(u32be) || HeaderUTF8 || RawPayload || SHA256(32B)`.
+8. **Cross-layer parser, socket, pipe & cycle hardening (v1.3 candidate)**:
+   - **RFC 7493 I-JSON & Dot-Segment Invariants (`handoff_transport.py`, `sdk_js/neuralclear_v1.mjs`)**:
+     Wire JSON decoders MUST reject unpaired UTF-16 surrogates (`U+D800`–`U+DFFF`),
+     `NUL` (`U+0000`), integers outside IEEE-754 safe bounds (`[-2^53+1, 2^53-1]`),
+     and nesting depth `> 64`; identifiers MUST reject `"."` and `".."` dot-segments.
+   - **Zero-TOCTOU Pinned-IP Socket Dialing & Same-Origin Discovery (`network_guard.py`)**:
+     Clients resolve DNS once inside socket `connect()`, validate all returned IPs,
+     and connect directly to the validated IP literal (eliminating `TTL=0` DNS
+     Rebinding TOCTOU), and reject cross-origin `descriptor.endpoint` redirects
+     (`CROSS_ORIGIN_ENDPOINT_FORBIDDEN`).
+   - **Pre-Auth HTTP/1.1 Keep-Alive Smuggling & OOM Guard (`shared_context.py`, `persistent_session.py`)**:
+     Servers reject `Transfer-Encoding` (`411` + `Connection: close`) and oversized
+     `Content-Length` (`413` + `Connection: close`) prior to buffer allocation or
+     authentication; `SSEEvent` validates `event_type` against CR/LF line-splitting.
+   - **Subprocess Isolation, Fault-Isolated Saga & Cycle-Free Delegation (`adapters/mcp.py`, `taint_and_effects.py`, `identity.py`, `handoff_delegation.py`)**:
+     `MCPStdioClient` strips host environment secrets, drains/isolates `stderr`
+     against 64 KB pipe deadlocks, terminates child processes prior to closing
+     stdio readers, and checks `type(id) is int`. `IdempotentEffectCoordinator`
+     applies per-key singleflight locking; `SagaCoordinator` isolates compensation
+     errors so earlier steps still roll back; `verify_identity_document` blocks
+     historical key reuse cycles (`KEY_REUSE_FORBIDDEN`) and prefix rollbacks
+     (`min_expected_seq`); `verify_delegation_chain` blocks multi-hop peer loops
+     (`DELEGATION_LOOP_DETECTED`).
 
 ### Commerce scope
 

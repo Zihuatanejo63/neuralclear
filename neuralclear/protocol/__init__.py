@@ -28,7 +28,13 @@ from ..narrow_waist import (
     encode_binary_ncbf,
     encode_json_wire,
 )
-from ..network_guard import assert_url_ssrf_safe, build_ssrf_safe_opener, validate_resolved_ip
+from ..network_guard import (
+    assert_same_origin,
+    assert_url_ssrf_safe,
+    build_ssrf_safe_opener,
+    create_pinned_http_connection,
+    validate_resolved_ip,
+)
 from ..shared_context import (
     SharedContextHTTPClient,
     SharedContextHTTPServer,
@@ -63,9 +69,11 @@ __all__ = [
     "SharedContextHTTPServer",
     "SharedContextVault",
     "TransportLimits",
+    "assert_same_origin",
     "assert_url_ssrf_safe",
     "build_ssrf_safe_opener",
     "compute_snapshot_hash",
+    "create_pinned_http_connection",
     "decode_binary_ncbf",
     "decode_grant_header",
     "decode_json_wire",

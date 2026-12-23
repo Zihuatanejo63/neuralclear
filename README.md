@@ -72,13 +72,15 @@ zero-dependency Node.js implementation in `sdk_js/neuralclear_v1.mjs` provide
   stdio tool bridge, fan-out `SharedContextVault` (`nc-grant:v1` scoped delta
   sync across Python and Node.js), and persistent HTTP/1.1 Keep-Alive + SSE
   `AgentSession` channels with hash-chained multi-task netted settlement.
-- **V1.2 Foundation Hardening & Narrow Waist** (`crypto_accel.py`, `network_guard.py`, `identity.py`, `taint_and_effects.py`, `narrow_waist.py`, `acceptance_predicates.py`):
+- **V1.2–V1.3 Foundation & Deep Cross-Layer Hardening** (`crypto_accel.py`, `network_guard.py`, `identity.py`, `taint_and_effects.py`, `narrow_waist.py`, `acceptance_predicates.py`):
   OpenSSL-accelerated Ed25519 with 8-point torsion rejection (Py+JS, **8.56×**
-  4-way benchmark speedup), `auth/v2` `Timestamp+Nonce` anti-replay, public SSRF
-  & HTTP `3xx` redirect blocking, `did:nc:ed25519` dual-signed key rotation,
-  crash-durable vault revocations, indirect prompt-injection taint isolation,
-  two-phase `EffectCommitToken` + Saga rollback, zero-Base64 binary `NCBF-v1`
-  wire framing, mid-flight `steer`, and `AcceptanceSpec` escrow guards.
+  4-way benchmark speedup), `auth/v2` `Timestamp+Nonce` anti-replay, zero-TOCTOU
+  pinned-IP DNS-rebinding & same-origin SSRF guards, RFC 7493 I-JSON parity
+  (blocking lone surrogates & `> 2^53-1` splits), Keep-Alive request-smuggling &
+  pre-auth OOM guards, `did:nc:ed25519` anti-cycle/anti-rollback key rotation,
+  MCP subprocess secret/pipe isolation, fault-isolated Saga + singleflight
+  effects, zero-Base64 binary `NCBF-v1` framing, mid-flight `steer`, and
+  `AcceptanceSpec` escrow guards.
 
 ```sh
 python3 examples/agent_handoff_http.py --editor 18864:qwen3-4b --writer 18865:other-model

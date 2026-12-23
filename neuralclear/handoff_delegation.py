@@ -135,6 +135,7 @@ def verify_delegation_chain(
         raise ProtocolError("non-empty delegation chain required")
     current_time = time.time() if now is None else float(now)
     seen_ids: set[str] = set()
+    seen_peers: set[str] = set()
     prev: Mapping[str, object] | None = None
 
     for idx, grant in enumerate(chain):
@@ -151,6 +152,14 @@ def verify_delegation_chain(
         delegate = str(grant["delegate"])
         if issuer == delegate:
             raise ProtocolError("self-delegation is forbidden")
+        if idx == 0:
+            seen_peers.add(issuer)
+        if delegate in seen_peers:
+            raise ProtocolError(
+                f"DELEGATION_LOOP_DETECTED: circular delegation cycle back to '{delegate}'"
+            )
+        seen_peers.add(delegate)
+
         key_id = str(grant["key_id"])
         peer_keys = trusted_peer_keys.get(issuer)
         if not peer_keys or key_id not in peer_keys:

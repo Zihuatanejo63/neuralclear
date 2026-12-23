@@ -38,7 +38,7 @@ from .handoff_resumable import (
     sign_http_request,
     verify_http_request_signature,
 )
-from .network_guard import assert_url_ssrf_safe, build_ssrf_safe_opener
+from .network_guard import assert_same_origin, assert_url_ssrf_safe, build_ssrf_safe_opener
 
 TRANSPORT_VERSION = "0.6"
 SUPPORTED_VERSIONS = ("0.6", "0.7", "1.0")
@@ -77,7 +77,11 @@ class HTTPHandoffError(ProtocolError):
 
 
 def _check_id(value: object, label: str = "identifier") -> str:
-    if not isinstance(value, str) or not _ID_RE.fullmatch(value):
+    if (
+        not isinstance(value, str)
+        or value in (".", "..")
+        or not _ID_RE.fullmatch(value)
+    ):
         raise ProtocolError(f"invalid {label}")
     return value
 
@@ -109,6 +113,10 @@ def _check_endpoint_url(url: object) -> str:
     return url.rstrip("/")
 
 
+_IJSON_MAX_SAFE_INT = 9_007_199_254_740_991
+_MAX_JSON_DEPTH = 64
+
+
 def _reject_duplicate_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
     obj = dict(pairs)
     if len(obj) != len(pairs):
@@ -120,6 +128,32 @@ def _reject_nonfinite(token: str) -> None:
     raise ProtocolError(f"non-finite JSON constant: {token}")
 
 
+def _parse_safe_int(token: str) -> int:
+    val = int(token)
+    if val < -_IJSON_MAX_SAFE_INT or val > _IJSON_MAX_SAFE_INT:
+        raise ProtocolError("JSON integer exceeds IEEE-754 MAX_SAFE_INTEGER (2^53-1)")
+    return val
+
+
+def _validate_ijson_tree(node: object, depth: int = 0) -> None:
+    if depth > _MAX_JSON_DEPTH:
+        raise ProtocolError("JSON nesting depth exceeds maximum (64)")
+    if isinstance(node, str):
+        if "\x00" in node:
+            raise ProtocolError("NUL character forbidden in strict JSON string")
+        try:
+            node.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise ProtocolError("unpaired UTF-16 surrogate forbidden in strict JSON") from exc
+    elif isinstance(node, list):
+        for item in node:
+            _validate_ijson_tree(item, depth + 1)
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            _validate_ijson_tree(k, depth + 1)
+            _validate_ijson_tree(v, depth + 1)
+
+
 def load_strict_json(raw: bytes, *, max_bytes: int = LIMIT) -> object:
     if not isinstance(raw, (bytes, bytearray)) or len(raw) == 0 or len(raw) > max_bytes:
         raise ProtocolError("invalid JSON payload size")
@@ -127,13 +161,16 @@ def load_strict_json(raw: bytes, *, max_bytes: int = LIMIT) -> object:
         raise ProtocolError("UTF-8 BOM is not permitted")
     try:
         text = bytes(raw).decode("utf-8")
-        return json.loads(
+        parsed = json.loads(
             text,
             object_pairs_hook=_reject_duplicate_pairs,
             parse_constant=_reject_nonfinite,
+            parse_int=_parse_safe_int,
         )
     except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
         raise ProtocolError("invalid UTF-8 JSON") from exc
+    _validate_ijson_tree(parsed)
+    return parsed
 
 
 @dataclass(frozen=True)
@@ -2047,6 +2084,7 @@ class HTTPHandoffClient:
         max_retries: int = 2,
         allow_loopback: bool = True,
         allow_private: bool = True,
+        dns_resolver: Callable[[str, int], list[tuple[object, ...]]] | None = None,
     ):
         self.local_agent_id = _check_id(local_agent_id, "local_agent_id")
         clean_url = _check_endpoint_url(base_or_endpoint_url)
@@ -2075,6 +2113,12 @@ class HTTPHandoffClient:
         self.max_retries = max(0, int(max_retries))
         self.allow_loopback = bool(allow_loopback)
         self.allow_private = bool(allow_private)
+        self.dns_resolver = dns_resolver
+        self._opener = build_ssrf_safe_opener(
+            allow_loopback=self.allow_loopback,
+            allow_private=self.allow_private,
+            resolver=self.dns_resolver,
+        )
 
         self.peer_descriptor: dict[str, object] | None = None
         self.handoff: Handoff | None = None
@@ -2094,7 +2138,10 @@ class HTTPHandoffClient:
         max_response_bytes: int = LIMIT,
     ) -> tuple[int, Mapping[str, str], bytes]:
         assert_url_ssrf_safe(
-            url, allow_loopback=self.allow_loopback, allow_private=self.allow_private
+            url,
+            allow_loopback=self.allow_loopback,
+            allow_private=self.allow_private,
+            resolver=self.dns_resolver,
         )
         headers: dict[str, str] = {}
         if include_version_headers:
@@ -2121,7 +2168,7 @@ class HTTPHandoffClient:
             headers[k] = v
         req = urllib.request.Request(url, data=body, method=method, headers=headers)
         try:
-            with _no_proxy_opener().open(req, timeout=self.timeout) as resp:
+            with self._opener.open(req, timeout=self.timeout) as resp:
                 raw = resp.read(max_response_bytes + 1)
                 if len(raw) > max_response_bytes:
                     raise ProtocolError("response exceeded max_response_bytes")
@@ -2138,7 +2185,11 @@ class HTTPHandoffClient:
             except Exception:
                 pass
             raise HTTPHandoffError(code, detail, status_code=exc.code) from exc
+        except ProtocolError:
+            raise
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            if isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, ProtocolError):
+                raise exc.reason from exc
             raise TimeoutError(f"transport request timed out or failed: {exc}") from exc
 
     def discover(self) -> dict[str, object]:
@@ -2150,8 +2201,11 @@ class HTTPHandoffClient:
         )
         doc = load_strict_json(raw, max_bytes=LIMIT)
         descriptor = validate_agent_descriptor(doc)
+        candidate_ep = _check_endpoint_url(descriptor["endpoint"])
+        # Block Cross-Origin Descriptor Bait-and-Switch (credential exfiltration / 2nd-order SSRF)!
+        assert_same_origin(self.origin_url, candidate_ep)
         self.peer_descriptor = descriptor
-        self.endpoint_url = _check_endpoint_url(descriptor["endpoint"])
+        self.endpoint_url = candidate_ep
         return descriptor
 
     def connect(self, *, expected_peer_id: str | None = None) -> HandoffChannel:

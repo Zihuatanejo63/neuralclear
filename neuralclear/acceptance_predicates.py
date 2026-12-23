@@ -50,8 +50,11 @@ class AcceptanceSpec:
     json_field_types: Mapping[str, str] = field(default_factory=dict)
     required_substrings: tuple[str, ...] = ()
     forbidden_substrings: tuple[str, ...] = ()
+    expected_sha256: str = ""
 
     def __post_init__(self) -> None:
+        from .handoff_transport import _check_sha256
+
         if (
             type(self.min_bytes) is not int
             or type(self.max_bytes) is not int
@@ -64,9 +67,11 @@ class AcceptanceSpec:
         for ftype in self.json_field_types.values():
             if ftype not in _JSON_TYPES:
                 raise ProtocolError(f"unsupported AcceptanceSpec JSON field type '{ftype}'")
+        if self.expected_sha256:
+            _check_sha256(self.expected_sha256)
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        doc: dict[str, object] = {
             "expected_format": self.expected_format,
             "forbidden_substrings": list(self.forbidden_substrings),
             "json_field_types": dict(sorted(self.json_field_types.items())),
@@ -75,6 +80,9 @@ class AcceptanceSpec:
             "required_json_keys": sorted(set(self.required_json_keys)),
             "required_substrings": list(self.required_substrings),
         }
+        if self.expected_sha256:
+            doc["expected_sha256"] = self.expected_sha256
+        return doc
 
     @property
     def spec_sha256(self) -> str:
@@ -86,11 +94,14 @@ class AcceptanceSpec:
         """Deterministically verify ``delivered_bytes`` against all predicates; raise on failure."""
         if not isinstance(delivered_bytes, (bytes, bytearray)):
             raise ProtocolError("ACCEPTANCE_PREDICATE_FAILED: payload must be bytes")
-        size = len(delivered_bytes)
+        raw_b = bytes(delivered_bytes)
+        size = len(raw_b)
         if size < self.min_bytes or size > self.max_bytes:
             raise ProtocolError(
                 f"ACCEPTANCE_PREDICATE_FAILED: size {size} outside [{self.min_bytes}, {self.max_bytes}]"
             )
+        if self.expected_sha256 and hashlib.sha256(raw_b).hexdigest() != self.expected_sha256:
+            raise ProtocolError("ACCEPTANCE_PREDICATE_FAILED: payload SHA-256 mismatch")
 
         if self.expected_format in ("utf8_text", "json_object"):
             try:

@@ -144,11 +144,17 @@ def verify_identity_document(
     rotations: Sequence[Mapping[str, object]] = (),
     revocation: Mapping[str, object] | None = None,
     genesis_key_id: str = "genesis",
+    min_expected_seq: int = 0,
 ) -> ResolvedAgentIdentity:
     """Verify a ``did:nc:ed25519`` identity, its dual-signed rotation chain, and optional tombstone."""
+    from .handoff_transport import _check_id
+
+    if type(min_expected_seq) is not int or min_expected_seq < 0:
+        raise ProtocolError("min_expected_seq must be a non-negative integer")
     genesis_pub = public_key_from_did(did)
     active_pub = genesis_pub
-    active_kid = genesis_key_id
+    active_kid = _check_id(genesis_key_id, "genesis_key_id")
+    seen_pubs: set[bytes] = {genesis_pub}
     prev_hash = ZERO_HASH
     prev_ts = 0
 
@@ -167,10 +173,11 @@ def verify_identity_document(
         }
         if not isinstance(rot, Mapping) or set(rot.keys()) != req_fields:
             raise ProtocolError("malformed key rotation entry")
-        if rot["did"] != did or rot["seq"] != idx or rot["previous"] != prev_hash:
+        if rot["did"] != did or type(rot["seq"]) is not int or rot["seq"] != idx or rot["previous"] != prev_hash:
             raise ProtocolError("broken key rotation chain linkage or sequence")
         if rot["old_public_hex"] != active_pub.hex():
             raise ProtocolError("rotation old_public_hex does not match current active key")
+        new_kid = _check_id(rot["new_key_id"], "new_key_id")
         ts = rot["rotated_at"]
         if type(ts) is not int or ts < prev_ts:
             raise ProtocolError("non-monotonic rotation timestamp")
@@ -182,12 +189,14 @@ def verify_identity_document(
         except ValueError as exc:
             raise ProtocolError("invalid hex in key rotation entry") from exc
 
-        if not is_canonical_non_torsion_point(new_pub) or new_pub == active_pub:
-            raise ProtocolError("invalid or unchanged successor public key")
+        if not is_canonical_non_torsion_point(new_pub):
+            raise ProtocolError("invalid or low-order successor public key")
+        if new_pub in seen_pubs:
+            raise ProtocolError("KEY_REUSE_FORBIDDEN: cannot rotate back to a previously used key")
 
         unsigned = {
             "did": rot["did"],
-            "new_key_id": rot["new_key_id"],
+            "new_key_id": new_kid,
             "new_public_hex": rot["new_public_hex"],
             "old_public_hex": rot["old_public_hex"],
             "previous": rot["previous"],
@@ -203,10 +212,16 @@ def verify_identity_document(
         if not verify(new_pub, msg, new_sig):
             raise ProtocolError("invalid new_key_signature on key rotation")
 
+        seen_pubs.add(new_pub)
         active_pub = new_pub
-        active_kid = str(rot["new_key_id"])
+        active_kid = new_kid
         prev_hash = expected_hash
         prev_ts = ts
+
+    if len(rotations) < min_expected_seq:
+        raise ProtocolError(
+            f"ROTATION_ROLLBACK_DETECTED: observed seq {len(rotations)} < min_expected_seq {min_expected_seq}"
+        )
 
     is_revoked = False
     if revocation is not None:
@@ -215,11 +230,14 @@ def verify_identity_document(
             raise ProtocolError("malformed key revocation tombstone")
         if revocation["did"] != did or revocation["public_hex"] != active_pub.hex():
             raise ProtocolError("revocation tombstone must be signed by current active key")
+        rev_ts = revocation["revoked_at"]
+        if type(rev_ts) is not int or rev_ts < prev_ts:
+            raise ProtocolError("invalid or regressive revocation timestamp")
         unsigned_rev = {
             "did": revocation["did"],
             "public_hex": revocation["public_hex"],
             "reason": revocation["reason"],
-            "revoked_at": revocation["revoked_at"],
+            "revoked_at": rev_ts,
         }
         try:
             rev_sig = bytes.fromhex(str(revocation["signature"]))

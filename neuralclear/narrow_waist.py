@@ -78,8 +78,12 @@ class CausalEnvelope:
         _check_id(self.to_peer, "to_peer")
         if self.from_peer == self.to_peer:
             raise ProtocolError("from_peer and to_peer must differ")
-        if type(self.stream_seq) is not int or self.stream_seq < 1:
-            raise ProtocolError("stream_seq must be a positive integer")
+        if (
+            type(self.stream_seq) is not int
+            or self.stream_seq < 1
+            or self.stream_seq > 9_007_199_254_740_991
+        ):
+            raise ProtocolError("stream_seq must be a safe positive integer (1..2^53-1)")
         if self.kind not in CAUSAL_KINDS:
             raise ProtocolError(f"unsupported causal kind '{self.kind}'")
         _check_media_type(self.content_type)
@@ -91,8 +95,12 @@ class CausalEnvelope:
             _check_id(self.supersedes, "supersedes")
         for k, v in self.context_patch.items():
             _check_id(k, "context_patch key")
-            if not isinstance(v, str) or not v.strip():
-                raise ProtocolError("context_patch values must be non-blank strings")
+            if not isinstance(v, str) or not v.strip() or "\x00" in v:
+                raise ProtocolError("context_patch values must be non-blank NUL-free strings")
+            try:
+                v.encode("utf-8")
+            except UnicodeEncodeError as exc:
+                raise ProtocolError("unpaired UTF-16 surrogate forbidden in context_patch") from exc
 
     @property
     def payload_sha256(self) -> str:

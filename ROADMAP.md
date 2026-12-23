@@ -111,6 +111,27 @@ channel adapter, and independent offline verifier (`neuralclear.verify`).
   `AcceptanceSpec` predicates blocking signed-garbage deliveries before escrow
   metering.
 
+## 1.3 / Unexpected-Angle & Cross-Layer Deep Hardening (completed in repo)
+
+- **RFC 7493 I-JSON Cross-Language Parity & Dot-Segment Traversal Guard**:
+  Blocks unpaired UTF-16 surrogates, `NUL` characters, `> 2^53-1` integer
+  rounding splits, `> 64` nesting depth bombs, and `"."` / `".."` identifiers
+  identically across Python and Node.js.
+- **Zero-TOCTOU Pinned-IP Socket Dialer & Same-Origin Descriptor Guard**:
+  Defeats `TTL=0` DNS Rebinding inside `HTTPConnection.connect()` and blocks
+  cross-origin `/.well-known/` endpoint bait-and-switch credential exfiltration.
+- **Keep-Alive Request Smuggling, Pre-Auth OOM & MCP Pipe/Secret Hardening**:
+  Closes HTTP/1.1 sockets immediately on `Transfer-Encoding: chunked` (`411`) or
+  oversized `Content-Length` (`413`) pre-authentication; strips host secrets,
+  eliminates 64 KB `stderr` pipe deadlocks and C `BufferedReader` close hangs,
+  and blocks JSON-RPC `id: true` boolean spoofing in `MCPStdioClient`.
+- **Fault-Isolated Saga, Singleflight Concurrency & Anti-Cycle Authority**:
+  Continues rolling back earlier Saga steps even when an intermediate undo fails;
+  isolates concurrent `IdempotentEffectCoordinator` keys via singleflight locks;
+  and blocks `did:nc` historical key cycles (`k0 -> k1 -> k0`), rotation prefix
+  rollbacks (`min_expected_seq`), and multi-hop delegation boomerang loops
+  (`DELEGATION_LOOP_DETECTED`, `tests/test_unexpected_angles_v13.py`).
+
 ## External governance gates before removing `experimental: true`
 
 1. Conformance validation by an unrelated external team from `SPEC.md` alone.

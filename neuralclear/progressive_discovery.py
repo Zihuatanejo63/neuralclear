@@ -36,6 +36,7 @@ from .handoff_transport import (
     _check_id,
     _check_media_type,
     build_agent_descriptor,
+    load_strict_json,
 )
 
 CAPABILITY_LIST_PATH = "/.well-known/neuralclear/capabilities"
@@ -435,11 +436,17 @@ class ProgressiveDiscoveryClient:
         *,
         trusted_public_key: bytes | None = None,
         timeout: float = 10.0,
+        allow_loopback: bool = True,
+        allow_private: bool = True,
     ):
+        from .network_guard import build_ssrf_safe_opener
+
         self.base_url = _check_endpoint_url(base_url)
         self.trusted_public_key = trusted_public_key
         self.timeout = timeout
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self._opener = build_ssrf_safe_opener(
+            allow_loopback=allow_loopback, allow_private=allow_private
+        )
         self._schema_cache: dict[str, tuple[str, dict[str, object]]] = {}
         self.wire_bytes_received = 0
         self.http_requests_made = 0
@@ -456,10 +463,13 @@ class ProgressiveDiscoveryClient:
         self.http_requests_made += 1
         try:
             with self._opener.open(req, timeout=self.timeout) as resp:
-                raw = resp.read()
+                raw = resp.read(262_144)
                 self.wire_bytes_received += len(raw)
                 etag = resp.headers.get("ETag")
-                return resp.status, json.loads(raw.decode("utf-8")), etag
+                doc = load_strict_json(raw, max_bytes=262_144)
+                if not isinstance(doc, dict):
+                    raise ProtocolError("discovery response must be JSON object")
+                return resp.status, doc, etag
         except urllib.error.HTTPError as err:
             if err.code == 304:
                 self.cache_hits_304 += 1

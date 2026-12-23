@@ -62,6 +62,30 @@ def _json_bytes(value: object) -> bytes:
     )
 
 
+def _check_ctx_dict(raw_map: object, label: str = "context") -> dict[str, str]:
+    if not isinstance(raw_map, dict):
+        raise HTTPHandoffError("INVALID_REQUEST", f"{label} must be JSON object", status_code=400)
+    clean: dict[str, str] = {}
+    for k, v in raw_map.items():
+        ck = _check_id(k, f"{label} key")
+        if not isinstance(v, str) or not v.strip() or "\x00" in v:
+            raise HTTPHandoffError(
+                "INVALID_REQUEST",
+                f"{label} value for '{ck}' must be non-blank string",
+                status_code=400,
+            )
+        try:
+            v.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise HTTPHandoffError(
+                "INVALID_REQUEST",
+                f"unpaired UTF-16 surrogate in {label}['{ck}']",
+                status_code=400,
+            ) from exc
+        clean[ck] = v
+    return clean
+
+
 @dataclass(frozen=True)
 class SSEEvent:
     """Single Server-Sent Event recorded on an AgentSession channel."""
@@ -69,6 +93,12 @@ class SSEEvent:
     event_id: int
     event_type: str
     data: dict[str, object]
+
+    def __post_init__(self) -> None:
+        if type(self.event_id) is not int or self.event_id < 1:
+            raise ProtocolError("SSE event_id must be a positive integer")
+        # Prevent \r / \n SSE frame-splitting injection!
+        _check_id(self.event_type, "SSE event_type")
 
     def to_sse_bytes(self) -> bytes:
         payload = json.dumps(self.data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -292,10 +322,49 @@ class PersistentSessionHTTPServer:
         except ProtocolError as exc:
             raise HTTPHandoffError("UNAUTHORIZED", str(exc), status_code=401) from exc
 
+    def _read_bounded_body(
+        self, handler: BaseHTTPRequestHandler, method: str, max_bytes: int = 65536
+    ) -> bytes:
+        if handler.headers.get("Transfer-Encoding") is not None:
+            # Close Keep-Alive socket immediately to prevent HTTP/1.1 chunked request smuggling!
+            handler.close_connection = True
+            raise HTTPHandoffError(
+                "LENGTH_REQUIRED",
+                "chunked transfer encoding is rejected; explicit Content-Length required",
+                status_code=411,
+            )
+        raw_len = handler.headers.get("Content-Length")
+        if method in ("GET", "HEAD", "DELETE"):
+            if raw_len not in (None, "0"):
+                handler.close_connection = True
+                raise HTTPHandoffError("INVALID_REQUEST", "GET must not carry body", status_code=400)
+            return b""
+        if raw_len is None:
+            handler.close_connection = True
+            raise HTTPHandoffError("LENGTH_REQUIRED", "Content-Length required", status_code=411)
+        if not raw_len.isdigit():
+            handler.close_connection = True
+            raise HTTPHandoffError("INVALID_REQUEST", "invalid Content-Length", status_code=400)
+        length = int(raw_len)
+        if length < 0:
+            handler.close_connection = True
+            raise HTTPHandoffError("INVALID_REQUEST", "negative Content-Length", status_code=400)
+        if length > max_bytes:
+            handler.close_connection = True
+            raise HTTPHandoffError(
+                "PAYLOAD_TOO_LARGE",
+                f"payload length {length} exceeds limit {max_bytes}",
+                status_code=413,
+            )
+        body = handler.rfile.read(length) if length > 0 else b""
+        if len(body) != length:
+            handler.close_connection = True
+            raise HTTPHandoffError("INVALID_REQUEST", "truncated request body", status_code=400)
+        return body
+
     def _dispatch(self, handler: BaseHTTPRequestHandler, method: str) -> None:
         try:
-            clen = int(handler.headers.get("Content-Length", "0"))
-            body = handler.rfile.read(clen) if clen > 0 else b""
+            body = self._read_bounded_body(handler, method, max_bytes=65536)
             caller = self._authenticate(handler, method, body)
 
             parsed = urllib.parse.urlsplit(handler.path)
@@ -312,10 +381,7 @@ class PersistentSessionHTTPServer:
                 caps = tuple(_check_id(c, "capability") for c in (doc.get("capabilities") or ["turn.jsonl"]))
                 tx_id_raw = doc.get("transaction_id")
                 tx_id = _check_id(tx_id_raw, "transaction_id") if tx_id_raw else None
-                init_ctx_raw = doc.get("initial_context") or {}
-                if not isinstance(init_ctx_raw, dict):
-                    raise HTTPHandoffError("INVALID_REQUEST", "initial_context must be object", status_code=400)
-                init_ctx = {_check_id(k, "ctx key"): str(v) for k, v in init_ctx_raw.items()}
+                init_ctx = _check_ctx_dict(doc.get("initial_context") or {}, "initial_context")
 
                 with self._lock:
                     if cid in self._channels:
@@ -372,20 +438,18 @@ class PersistentSessionHTTPServer:
                 if not isinstance(doc, dict):
                     raise HTTPHandoffError("INVALID_REQUEST", "task body must be object", status_code=400)
                 task_id = _check_id(doc.get("task_id"), "task_id")
-                prompt = str(doc.get("prompt", "")).strip()
-                if not prompt:
-                    raise HTTPHandoffError("INVALID_REQUEST", "prompt must be non-blank", status_code=400)
-                ctx_delta_raw = doc.get("context_delta") or {}
-                if not isinstance(ctx_delta_raw, dict):
-                    raise HTTPHandoffError("INVALID_REQUEST", "context_delta must be object", status_code=400)
+                prompt_raw = doc.get("prompt")
+                if not isinstance(prompt_raw, str) or not prompt_raw.strip():
+                    raise HTTPHandoffError("INVALID_REQUEST", "prompt must be non-blank string", status_code=400)
+                prompt = prompt_raw.strip()
+                ctx_delta = _check_ctx_dict(doc.get("context_delta") or {}, "context_delta")
 
                 with ch.cond:
                     if ch.closed:
                         raise HTTPHandoffError("SESSION_CLOSED", "channel is already closed", status_code=409)
                     ch.task_seq += 1
                     t_seq = ch.task_seq
-                    for k, v in ctx_delta_raw.items():
-                        ch.shared_context[_check_id(k, "ctx key")] = str(v)
+                    ch.shared_context.update(ctx_delta)
                     ctx_snapshot = dict(ch.shared_context)
                     base_steer_idx = len(ch.steers)
                     ch.append_event_locked(
@@ -419,9 +483,10 @@ class PersistentSessionHTTPServer:
                     )
                     signed_delivery = {"proof": proof, "result_record": rec}
 
+                validated_out_ctx = _check_ctx_dict(out.context_updates, "context_updates")
                 resp_payload: dict[str, object] = {
                     "channel_id": cid,
-                    "context_updates": dict(out.context_updates),
+                    "context_updates": validated_out_ctx,
                     "output_text": out.text,
                     "signed_delivery": signed_delivery,
                     "task_id": task_id,
@@ -429,8 +494,7 @@ class PersistentSessionHTTPServer:
                     "units": out.units,
                 }
                 with ch.cond:
-                    for k, v in out.context_updates.items():
-                        ch.shared_context[_check_id(k, "ctx key")] = str(v)
+                    ch.shared_context.update(validated_out_ctx)
                     ch.deliveries[t_seq] = resp_payload
                     ch.append_event_locked(
                         "task_delivered",
@@ -505,13 +569,13 @@ class PersistentSessionHTTPServer:
                 doc = load_strict_json(body)
                 if not isinstance(doc, dict):
                     raise HTTPHandoffError("INVALID_REQUEST", "steer body must be object", status_code=400)
-                adjustment = str(doc.get("adjustment", "")).strip()
-                patch_raw = doc.get("context_patch") or {}
-                if not isinstance(patch_raw, dict):
-                    raise HTTPHandoffError("INVALID_REQUEST", "context_patch must be object", status_code=400)
-                if not adjustment and not patch_raw:
+                adj_raw = doc.get("adjustment", "")
+                if not isinstance(adj_raw, str):
+                    raise HTTPHandoffError("INVALID_REQUEST", "adjustment must be string", status_code=400)
+                adjustment = adj_raw.strip()
+                validated_patch = _check_ctx_dict(doc.get("context_patch") or {}, "context_patch")
+                if not adjustment and not validated_patch:
                     raise HTTPHandoffError("INVALID_REQUEST", "steer requires adjustment or context_patch", status_code=400)
-                validated_patch = {_check_id(k, "ctx key"): str(v) for k, v in patch_raw.items()}
                 with ch.cond:
                     if ch.closed:
                         raise HTTPHandoffError("SESSION_CLOSED", "channel is already closed", status_code=409)
@@ -540,6 +604,9 @@ class PersistentSessionHTTPServer:
 
             # 4. Close Persistent Channel
             if method == "POST" and len(parts) == 2 and parts[1] == "close":
+                body_str = body.strip()
+                if body_str and body_str != b"{}":
+                    _ = load_strict_json(body)
                 with ch.cond:
                     if not ch.closed:
                         ch.closed = True
@@ -565,6 +632,7 @@ class PersistentSessionHTTPServer:
                     "profile": PROFILE,
                     "version": "1.0",
                 },
+                close_conn=bool(getattr(handler, "close_connection", False)),
             )
         except ProtocolError as err:
             self._send_json(
@@ -575,6 +643,7 @@ class PersistentSessionHTTPServer:
                     "profile": PROFILE,
                     "version": "1.0",
                 },
+                close_conn=bool(getattr(handler, "close_connection", False)),
             )
 
 
@@ -617,7 +686,12 @@ class PersistentSessionClient:
         responder_id: str,
         keypair: PeerKeyPair,
         timeout: float = 10.0,
+        allow_loopback: bool = True,
+        allow_private: bool = True,
+        dns_resolver: Callable[[str, int], list[tuple[object, ...]]] | None = None,
     ):
+        from .network_guard import create_pinned_http_connection
+
         self.base_url = _check_endpoint_url(base_url)
         parsed = urllib.parse.urlsplit(self.base_url)
         assert parsed.hostname is not None
@@ -626,7 +700,16 @@ class PersistentSessionClient:
         self.responder_id = _check_id(responder_id, "responder_id")
         self.keypair = keypair
         self.timeout = timeout
-        self._conn = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
+        self.allow_loopback = allow_loopback
+        self.allow_private = allow_private
+        self.dns_resolver = dns_resolver
+        self._conn = create_pinned_http_connection(
+            self.base_url,
+            timeout=self.timeout,
+            allow_loopback=self.allow_loopback,
+            allow_private=self.allow_private,
+            resolver=self.dns_resolver,
+        )
         self.channel_id: str | None = None
         self.transaction_id: str | None = None
         self._commerce: CommercialHandoffCoordinator | None = None
@@ -743,6 +826,8 @@ class PersistentSessionClient:
         context_patch: Mapping[str, str] | None = None,
     ) -> dict[str, object]:
         """Send a non-destructive mid-flight steering update concurrently over a sideband socket."""
+        from .network_guard import create_pinned_http_connection
+
         if self.channel_id is None:
             raise ProtocolError("persistent channel is not open")
         path = f"{PERSISTENT_SESSIONS_PATH}/{self.channel_id}/steer"
@@ -759,7 +844,13 @@ class PersistentSessionClient:
             "Content-Length": str(len(body)),
             **auth,
         }
-        side_conn = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
+        side_conn = create_pinned_http_connection(
+            self.base_url,
+            timeout=self.timeout,
+            allow_loopback=self.allow_loopback,
+            allow_private=self.allow_private,
+            resolver=self.dns_resolver,
+        )
         try:
             side_conn.request("POST", path, body=body, headers=headers)
             resp = side_conn.getresponse()

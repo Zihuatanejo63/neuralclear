@@ -78,14 +78,14 @@ Both the Python (`HTTPHandoffServer`) and JavaScript (`NodeHandoffServer`) imple
 
 ## 4. Security Review & Residual Boundaries
 
-1. **No Implicit Authority, Indirect Prompt Injection Taint & SSRF Defense**:
-   - Peer outputs enter as `TaintedValue(trust_class="peer_untrusted_data")` (stripping spoofed `owner_instruction` fields) and are blocked by `InstructionRailGuard` from entering privileged instruction rails or `effectful` parameters without an Ed25519 owner promotion receipt or two-phase `EffectCommitToken`.
-   - Outbound HTTP transports (`network_guard.py`) unwrap IPv4-mapped IPv6 (`::ffff:...`), unconditionally block cloud metadata (`169.254.0.0/16`) and HTTP `3xx` redirects, and block loopback/RFC1918/CGNAT when `allow_loopback=False`.
-   - Handoff `"accept"` never releases escrow; `AcceptanceSpec` deterministically blocks off-schema or signed-garbage deliveries before metering credits.
-2. **Public Identity vs. Self-Certifying Key Continuity**:
-   - Agent descriptors keep `public_identity_verified: false` (an HTTP/HTTPS URL is never corporate CA endorsement), while `did:nc:ed25519` + dual-signed key rotations provide decentralized cryptographic continuity across key rollovers.
+1. **No Implicit Authority, Indirect Prompt Injection Taint, Zero-TOCTOU SSRF & Keep-Alive Smuggling Defense**:
+   - Peer outputs enter as `TaintedValue(trust_class="peer_untrusted_data")` and are blocked by `InstructionRailGuard` from entering privileged instruction rails or `effectful` parameters without an Ed25519 owner promotion receipt or two-phase `EffectCommitToken` (coordinated with per-key singleflight locks and fault-isolated `SagaCoordinator` rollback).
+   - Outbound HTTP transports (`network_guard.py`) resolve DNS once inside `connect()` and dial the validated IP literal directly (eliminating `TTL=0` DNS Rebinding TOCTOU), unwrap IPv4-mapped IPv6 (`::ffff:...`), block cloud metadata (`169.254.0.0/16`), HTTP `3xx` redirects, and cross-origin `descriptor.endpoint` bait-and-switch redirects.
+   - HTTP servers reject `Transfer-Encoding: chunked` (`411` + `Connection: close`) and oversized `Content-Length` (`413`) pre-authentication; JSON parsers enforce RFC 7493 I-JSON (`<= 2^53-1`, no lone UTF-16 surrogates, depth `<= 64`, no `"."`/`".."` IDs) across Python and Node.js; `MCPStdioClient` strips host secrets and eliminates 64 KB `stderr` / C `BufferedReader` close deadlocks.
+2. **Public Identity vs. Self-Certifying Key Continuity & Loop-Free Delegation**:
+   - Agent descriptors keep `public_identity_verified: false`, while `did:nc:ed25519` enforces dual-signed key rotations blocking historical key reuse cycles (`KEY_REUSE_FORBIDDEN`) and prefix rollbacks (`min_expected_seq`), and `verify_delegation_chain` blocks circular peer boomerang loops (`DELEGATION_LOOP_DETECTED`).
 3. **Constant-Time OpenSSL Acceleration + Strict Torsion Pre-Checks**:
    - `neuralclear/crypto_accel.py` uses constant-time OpenSSL (`cryptography`) when installed (with zero-dependency pure-Python fallback) and explicitly rejects all 8 low-order Edwards25519 torsion points and non-canonical scalars identically in Python and Node.js (`sdk_js/neuralclear_v1.mjs`).
    - Internal credits and Stripe test-mode adapters remain clearing-semantics engines, **not** regulated custody, money transmission, or legal arbitration.
 4. **External Gate Before Removing `experimental` Flag**:
-   - Although Python and zero-dependency JavaScript implementations pass all 176 automated tests, 273 subtests, and binary/JSON conformance vectors inside this repository, lifting `experimental: true` in a public release requires conformance validation by at least one **unrelated external team** from `SPEC.md` alone plus an independent third-party security audit.
+   - Although Python and zero-dependency JavaScript implementations pass all 183 automated tests, 287 subtests, and binary/JSON conformance vectors inside this repository (`tests/test_foundation_v12.py`, `tests/test_unexpected_angles_v13.py`), lifting `experimental: true` in a public release requires conformance validation by at least one **unrelated external team** from `SPEC.md` alone plus an independent third-party security audit.

@@ -297,6 +297,7 @@ class IdempotentEffectCoordinator:
         self.clock = clock
         self._lock = threading.Lock()
         self._executed: dict[str, tuple[str, dict[str, object]]] = {}
+        self._inflight: dict[str, tuple[str, threading.Event]] = {}
         self._journal_path = Path(journal_path) if journal_path is not None else None
         self._journal_seq = 0
         self._journal_head = "0" * 64
@@ -413,28 +414,55 @@ class IdempotentEffectCoordinator:
                 if prev_sha != computed_plan_sha:
                     raise ProtocolError("IDEMPOTENCY_CONFLICT: idempotency_key reused for different plan")
                 return {"replayed": True, "result": deepcopy(prev_outcome)}
+            inflight = self._inflight.get(idem_key)
+            if inflight is not None:
+                inflight_sha, done_ev = inflight
+                if inflight_sha != computed_plan_sha:
+                    raise ProtocolError("IDEMPOTENCY_CONFLICT: concurrent idempotency_key plan mismatch")
+                wait_for_inflight = True
+            else:
+                done_ev = threading.Event()
+                self._inflight[idem_key] = (computed_plan_sha, done_ev)
+                wait_for_inflight = False
 
+        if wait_for_inflight:
+            done_ev.wait(timeout=30.0)
+            with self._lock:
+                if idem_key in self._executed:
+                    prev_sha, prev_outcome = self._executed[idem_key]
+                    if prev_sha != computed_plan_sha:
+                        raise ProtocolError("IDEMPOTENCY_CONFLICT: idempotency_key reused for different plan")
+                    return {"replayed": True, "result": deepcopy(prev_outcome)}
+            raise ProtocolError(f"IDEMPOTENCY_INFLIGHT_FAILED: concurrent execution of '{idem_key}' did not complete")
+
+        try:
+            # Run external side-effect handler outside the global lock so distinct keys run in parallel!
             outcome = dict(handler(parameters))
-            self._executed[idem_key] = (computed_plan_sha, deepcopy(outcome))
-            if self._journal_path is not None:
-                self._journal_path.parent.mkdir(parents=True, exist_ok=True)
-                unsigned_j = {
-                    "idempotency_key": idem_key,
-                    "outcome": outcome,
-                    "plan_sha256": computed_plan_sha,
-                    "previous": self._journal_head,
-                    "seq": self._journal_seq,
-                }
-                j_hash = hashlib.sha256(
-                    b"NeuralClear/effect-journal/v1\n" + _utf8_json(unsigned_j)
-                ).hexdigest()
-                with open(self._journal_path, "ab") as jf:
-                    jf.write(_utf8_json({**unsigned_j, "hash": j_hash}) + b"\n")
-                    jf.flush()
-                    os.fsync(jf.fileno())
-                self._journal_seq += 1
-                self._journal_head = j_hash
+            with self._lock:
+                self._executed[idem_key] = (computed_plan_sha, deepcopy(outcome))
+                if self._journal_path is not None:
+                    self._journal_path.parent.mkdir(parents=True, exist_ok=True)
+                    unsigned_j = {
+                        "idempotency_key": idem_key,
+                        "outcome": outcome,
+                        "plan_sha256": computed_plan_sha,
+                        "previous": self._journal_head,
+                        "seq": self._journal_seq,
+                    }
+                    j_hash = hashlib.sha256(
+                        b"NeuralClear/effect-journal/v1\n" + _utf8_json(unsigned_j)
+                    ).hexdigest()
+                    with open(self._journal_path, "ab") as jf:
+                        jf.write(_utf8_json({**unsigned_j, "hash": j_hash}) + b"\n")
+                        jf.flush()
+                        os.fsync(jf.fileno())
+                    self._journal_seq += 1
+                    self._journal_head = j_hash
             return {"replayed": False, "result": outcome}
+        finally:
+            with self._lock:
+                self._inflight.pop(idem_key, None)
+                done_ev.set()
 
 
 @dataclass
@@ -445,11 +473,12 @@ class _SagaStepRecord:
 
 
 class SagaCoordinator:
-    """Executes multi-agent side-effect workflows with automatic reverse-order compensation on failure."""
+    """Executes multi-agent side-effect workflows with fault-isolated reverse-order compensation."""
 
     def __init__(self) -> None:
         self._committed: list[_SagaStepRecord] = []
         self.compensation_log: list[tuple[str, dict[str, object]]] = []
+        self.compensation_errors: list[tuple[str, str]] = []
 
     def run_step(
         self,
@@ -465,9 +494,20 @@ class SagaCoordinator:
             )
             return res
         except Exception as exc:
-            # Roll back previously committed external effects in strict reverse order!
+            # Roll back ALL previously committed external effects in strict reverse order—even if
+            # an intermediate compensation callback fails, never leave earlier steps orphaned!
             for prior in reversed(self._committed):
-                comp_out = dict(prior.compensate_fn(prior.forward_result))
-                self.compensation_log.append((prior.step_id, comp_out))
+                try:
+                    comp_out = dict(prior.compensate_fn(prior.forward_result))
+                    self.compensation_log.append((prior.step_id, comp_out))
+                except Exception as comp_exc:  # noqa: BLE001
+                    self.compensation_errors.append((prior.step_id, str(comp_exc)))
             self._committed.clear()
-            raise ProtocolError(f"SAGA_ABORTED_AND_COMPENSATED at '{step_id}': {exc}") from exc
+            err_suffix = (
+                f" (partial compensation errors: {self.compensation_errors})"
+                if self.compensation_errors
+                else ""
+            )
+            raise ProtocolError(
+                f"SAGA_ABORTED_AND_COMPENSATED at '{step_id}': {exc}{err_suffix}"
+            ) from exc
