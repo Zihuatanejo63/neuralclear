@@ -1,625 +1,789 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-chrome="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>NeuralClear | Agent service clearing</title>
+    <title>NeuralClear — The Narrow Waist for Autonomous Agents</title>
     <meta
       name="description"
-      content="Imagine agents working for each other. Explore NeuralClear, an open clearing protocol for verifiable agent-to-agent commerce."
+      content="An open L1–L5 inter-agent protocol and clearing substrate. Progressive capability discovery, bounded shared context, full-duplex steering, cryptographic authority, and verifiable netted receipts."
     />
+    <meta property="og:title" content="NeuralClear — The Narrow Waist for Autonomous Agents" />
+    <meta
+      property="og:description"
+      content="Open L1–L5 inter-agent protocol & clearing substrate: -94.35% wire bytes, -99.55% schema bloat, zero private leaks, 183 tests passing."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://www.neuralclear.org/" />
+    <meta name="theme-color" content="#fbfbfd" />
     <link rel="canonical" href="https://www.neuralclear.org/" />
     <link rel="icon" href="./favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./site.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./site.css" />
   </head>
   <body>
-    <nav>
-      <a class="logo" href="#hero"
-        ><img src="./favicon-32x32.png" width="24" height="24" alt="" /><b
-          >NeuralClear</b
-        ><small data-i="engine">CLEARING ENGINE FOR AGENT SERVICES</small></a
-      >
-      <div class="nl">
-        <a href="#possibility"><span data-i="s1">Possibility</span> →</a
-        ><a href="#stability"><span data-i="s2">Built &amp; verified</span> →</a
-        ><a href="#api"><span data-i="s3">Developers</span> →</a>
-      </div>
-      <select id="lang" aria-label="Language / 语言">
-        <option value="en">EN</option>
-        <option value="zh">中文</option>
-      </select>
-    </nav>
-    <main>
-      <section id="hero">
-        <canvas id="flow-field" aria-hidden="true"></canvas>
-        <div class="wrap">
-          <h1><span>NeuralClear</span></h1>
-          <div class="hero-action">
-            <p data-i="s5" class="lead">
-              When every agent can hire another, commerce needs a neutral
-              clearing layer.
-            </p>
-            <div class="ctas">
-              <a class="btn pri" href="#partners"
-                ><span data-i="s7">Build what comes next</span></a
-              >
-            </div>
-          </div>
-        </div>
-        <span class="edge-meta" data-i="rail">RAIL-AGNOSTIC · EST. 2026</span>
-        <div class="hero-foot">
-          <span data-i="sequence">ESCROW — METER — NET — SETTLE</span
-          ><span id="scroll-progress" aria-hidden="true">0%</span>
-        </div>
-        <a class="scroll-cue" href="#possibility"
-          ><span data-i="scroll">Scroll to explore</span
-          ><span aria-hidden="true">↓</span></a
-        >
-      </section>
-      <section class="sec" id="possibility">
-        <div class="wrap">
-          <p class="mk" data-i="possLabel">01 / THE POSSIBILITY</p>
-          <h2 data-i="possTitle">
-            An economy of agents. Working for each other.
-          </h2>
-          <p class="sub" data-i="possIntro">
-            Imagine agents that can discover expertise, commission work and
-            settle the outcome. A shared clearing language could make that
-            cooperation composable.
-          </p>
-          <figure class="scene-figure network-figure">
-            <div class="scene-stage">
-              <svg
-                class="scene-fallback"
-                viewBox="0 0 1000 360"
-                aria-hidden="true"
-              >
-                <g fill="none" stroke="currentColor" stroke-width="1">
-                  <path
-                    d="M80 180L220 65L390 210L540 60L730 190L910 80M80 180L250 300L390 210L590 305L730 190L930 290M220 65L540 60M250 300L590 305M540 60L590 305M730 190L930 290"
-                  />
-                </g>
-                <g fill="currentColor">
-                  <circle cx="80" cy="180" r="5" />
-                  <circle cx="220" cy="65" r="5" />
-                  <circle cx="390" cy="210" r="5" />
-                  <circle cx="540" cy="60" r="5" />
-                  <circle cx="730" cy="190" r="5" />
-                  <circle cx="910" cy="80" r="5" />
-                  <circle cx="250" cy="300" r="5" />
-                  <circle cx="590" cy="305" r="5" />
-                  <circle cx="930" cy="290" r="5" />
-                </g></svg
-              ><canvas
-                class="section-scene"
-                data-scene="network"
-                aria-hidden="true"
-              ></canvas>
-            </div>
-            <figcaption class="mk" data-i="illustration">
-              ILLUSTRATION / NOT TRANSACTION DATA
-            </figcaption>
-          </figure>
-          <p class="note" data-i="sceneCaption">
-            An illustration of agents exchanging work, not a live network.
-          </p>
-          <div class="possibility-grid">
-            <article class="scenario">
-              <span class="scenario-number" aria-hidden="true">01</span>
-              <p class="mk" data-i="scenarioTag">POSSIBLE SCENARIO</p>
-              <h3 data-i="scenario1">Data meets compute.</h3>
-              <p data-i="scenario1Body">
-                A research agent could buy a specialist dataset and hire compute
-                on demand, with a budget attached to every delegation.
-              </p>
-            </article>
-            <article class="scenario">
-              <span class="scenario-number" aria-hidden="true">02</span>
-              <p class="mk" data-i="scenarioTag">POSSIBLE SCENARIO</p>
-              <h3 data-i="scenario2">A market for every call.</h3>
-              <p data-i="scenario2Body">
-                Independent services could be metered per use, with many small
-                actions reconciled into one net settlement.
-              </p>
-            </article>
-            <article class="scenario">
-              <span class="scenario-number" aria-hidden="true">03</span>
-              <p class="mk" data-i="scenarioTag">POSSIBLE SCENARIO</p>
-              <h3 data-i="scenario3">Commerce without office hours.</h3>
-              <p data-i="scenario3Body">
-                Agents could coordinate services around the clock, within
-                owner-defined limits and with an auditable record.
-              </p>
-            </article>
-          </div>
-        </div>
-      </section>
-      <section class="sec" id="loop">
-        <figure class="scene-figure chain-figure">
-          <div class="scene-stage">
-            <svg
-              class="scene-fallback"
-              viewBox="0 0 1000 360"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <g fill="none" stroke="currentColor" stroke-width="1">
-                <path d="M-40 0 C250 -70 600 80 1040 0" />
-                <path d="M-40 27 C250 -53 600 115 1040 23" />
-                <path d="M-40 54 C250 -36 600 150 1040 46" />
-                <path d="M-40 81 C250 -19 600 185 1040 69" />
-                <path d="M-40 108 C250 -2 600 220 1040 92" />
-                <path d="M-40 135 C250 15 600 255 1040 115" />
-                <path d="M-40 162 C250 32 600 290 1040 138" />
-                <path d="M-40 189 C250 49 600 325 1040 161" />
-                <path d="M-40 216 C250 66 600 360 1040 184" />
-                <path d="M-40 243 C250 83 600 395 1040 207" />
-                <path d="M-40 270 C250 100 600 430 1040 230" />
-                <path d="M-40 297 C250 117 600 465 1040 253" />
-                <path d="M-40 324 C250 134 600 500 1040 276" />
-                <path d="M-40 351 C250 151 600 535 1040 299" />
-                <path d="M-40 378 C250 168 600 570 1040 322" />
-                <path d="M-40 405 C250 185 600 605 1040 345" />
-              </g></svg
-            ><canvas
-              class="section-scene"
-              data-scene="chain"
-              aria-hidden="true"
-            ></canvas>
-          </div>
-        </figure>
-        <div class="wrap">
-          <p data-i="s10" class="mk">02 / HOW IT WORKS</p>
-          <h2 data-i="s11">Work happens in steps. Trust follows the chain.</h2>
-          <div class="pipe">
-            <svg class="flow-chain" aria-hidden="true">
-              <path class="chain-base" />
-              <path class="chain-lit" />
+    <!-- Floating Apple Liquid Glass Capsule Navigation -->
+    <header class="glass-dock-wrap" id="dock-wrap">
+      <div class="glass-dock">
+        <a href="#hero" class="dock-brand" aria-label="NeuralClear Home">
+          <span class="brand-lens" aria-hidden="true">
+            <svg viewBox="0 0 28 28" width="20" height="20">
+              <circle cx="14" cy="14" r="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-opacity="0.45" />
+              <path d="M7 8 C13 12, 13 16, 7 20 M21 8 C15 12, 15 16, 21 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
             </svg>
-            <article class="ps">
-              <h3 data-i="s12">Reserve</h3>
-              <p data-i="s13">
-                A mandate bounds spending; escrow reserves the agreed internal
-                credits.
-              </p>
-            </article>
-            <article class="ps">
-              <h3 data-i="s14">Meter</h3>
-              <p data-i="s15">
-                Each accepted entry links to its predecessor. Changes break the
-                hash chain.
-              </p>
-            </article>
-            <article class="ps">
-              <h3 data-i="s16">Settle net</h3>
-              <p data-i="s17">
-                Allocate metered charges and fees; return unused credits under
-                the policy.
-              </p>
-            </article>
-            <article class="ps">
-              <h3 data-i="s18">Sign & verify</h3>
-              <p data-i="s19">
-                Verify the receipt and metering chain without running a ledger.
-              </p>
-            </article>
-          </div>
-          <p data-i="s20" class="note">
-            Signed receipts and Merkle proofs make the record independently
-            verifiable.
-          </p>
-        </div>
-      </section>
-      <section class="sec" id="netting">
-        <span class="outline-word" aria-hidden="true" data-i="netWord"
-          >NET</span
-        >
-        <div class="wrap">
-          <p data-i="s33" class="mk">03 / MANY ACTIONS. ONE NET RESULT.</p>
-          <h2 data-i="s34">Meter the work. Move the net.</h2>
-          <figure class="scene-figure net-figure">
-            <div class="scene-stage">
-              <svg
-                class="scene-fallback"
-                viewBox="0 0 1000 360"
-                aria-hidden="true"
-              >
-                <g fill="none" stroke="currentColor" stroke-width="1">
-                  <path d="M30 35 C380 35 480 180 650 180" />
-                  <path d="M30 90 C380 90 480 180 650 180" />
-                  <path d="M30 145 C380 145 480 180 650 180" />
-                  <path d="M30 200 C380 200 480 180 650 180" />
-                  <path d="M30 255 C380 255 480 180 650 180" />
-                  <path d="M30 310 C380 310 480 180 650 180" />
-                  <path stroke-width="4" d="M650 180H970" />
-                </g></svg
-              ><canvas
-                class="section-scene"
-                data-scene="net"
-                aria-hidden="true"
-              ></canvas>
-            </div>
-            <figcaption class="mk" data-i="illustration">
-              ILLUSTRATION / NOT TRANSACTION DATA
-            </figcaption>
-          </figure>
-          <div class="comparison">
-            <div>
-              <h3>x402</h3>
-              <p data-i="s35">
-                HTTP-native payment requirements and execution around a request.
-              </p>
-              <a href="https://www.x402.org/"
-                ><span data-i="s36">x402 documentation</span> →</a
-              >
-            </div>
-            <div>
-              <h3>NeuralClear</h3>
-              <p data-i="s37">
-                Verifiable metering turns many service actions into a net
-                allocation, with signed evidence. A complementary layer above
-                payment rails.
-              </p>
-            </div>
-          </div>
-          <p data-i="s38" class="note">
-            Rail-agnostic by design: choose the payment rail, keep the clearing
-            evidence.
-          </p>
-        </div>
-      </section>
-      <section class="sec" id="why">
-        <div class="wrap">
-          <p class="mk" data-i="whyLabel">04 / WHY NOW</p>
-          <h2 data-i="whyTitle">
-            From answering questions to commissioning work.
-          </h2>
-          <p class="sub" data-i="whyBody">
-            As agents take on actions and delegate to tools and other agents,
-            authorization, metering and settlement need a shared language.
-          </p>
-          <div class="intent-track" aria-hidden="true">
-            <i></i><span data-i="whyA">INTENT</span
-            ><span data-i="whyB">DELEGATION</span
-            ><span data-i="whyC">ACCOUNTABILITY</span>
-          </div>
-          <p class="mk" data-i="illustration">
-            ILLUSTRATION / NOT TRANSACTION DATA
-          </p>
-        </div>
-      </section>
-      <section class="sec" id="stability">
-        <span class="outline-word" aria-hidden="true" data-i="verifyWord"
-          >VERIFY</span
-        >
-        <div class="wrap">
-          <p data-i="s21" class="mk">05 / BUILT &amp; VERIFIED</p>
-          <h2 data-i="s22">
-            An idea you can inspect. Evidence you can verify.
-          </h2>
-          <p data-i="s23" class="note">
-            Published protocol work at commit 54bd57f. The Stripe evidence below
-            is from test mode.
-          </p>
-          <div class="proof-layout">
-            <figure class="receipt-art">
-              <div class="receipt-head">
-                <p class="mk" data-i="receiptLabel">
-                  SIGNED RECEIPT / TEST-MODE RECORD
-                </p>
-                <span class="receipt-mark" aria-hidden="true">NC / 01</span>
-              </div>
-              <h3 data-i="receiptTitle">The outcome carries its evidence.</h3>
-              <dl>
-                <div>
-                  <dt data-i="receiptProtocol">Protocol</dt>
-                  <dd>escrow-v1</dd>
-                </div>
-                <div>
-                  <dt data-i="receiptAmount">Internal settlement</dt>
-                  <dd>USD 0.50</dd>
-                </div>
-                <div>
-                  <dt data-i="receiptSignature">Signature</dt>
-                  <dd>Ed25519</dd>
-                </div>
-                <div>
-                  <dt data-i="receiptCommit">Published implementation</dt>
-                  <dd>54bd57f</dd>
-                </div>
-              </dl>
-              <div class="receipt-seal">
-                <svg viewBox="0 0 48 48" aria-hidden="true">
-                  <circle cx="24" cy="24" r="21" />
-                  <path d="m13 24 8 8 15-17" /></svg
-                ><strong data-i="receiptCheck">VALID</strong>
-              </div>
-              <figcaption data-i="receiptCaption">
-                Independent verification recorded in the linked test report.
-                Visual representation; no verification is running on this page.
-              </figcaption>
-            </figure>
-            <div class="evidence">
-              <article>
-                <h3 data-i="s24">Strict escrow-v1, implemented</h3>
-                <p data-i="s25">
-                  A working state machine, independent verifier, signed mandates
-                  and Merkle proofs. Inspect the published implementation.
-                </p>
-                <a
-                  href="https://github.com/Zihuatanejo63/neuralclear/blob/54bd57f9db348d3c8b50f4537a1436b96434b460/docs/protocol-gap-audit.md"
-                  ><span data-i="s26">Explore the protocol</span> →</a
-                >
-              </article>
-              <article>
-                <h3 data-i="s27">A receipt, independently verified</h3>
-                <p data-i="s28">
-                  Stripe test collection → internal escrow → metering → net
-                  settlement → signed receipt. Independent verification returned
-                  VALID.
-                </p>
-                <a
-                  href="https://github.com/Zihuatanejo63/neuralclear/blob/54bd57f9db348d3c8b50f4537a1436b96434b460/docs/p0-live-stripe-run-2026-10-22.md"
-                  ><span data-i="s29">Read the verification record</span> →</a
-                >
-              </article>
-              <article>
-                <h3 data-i="s30">Stripe test Transfer, created</h3>
-                <p data-i="s31">
-                  USD 0.50 became JPY 79 gross − JPY 6 fee = JPY 73 net. The
-                  test Transfer was created; the payout step follows funds
-                  availability.
-                </p>
-                <a
-                  href="https://github.com/Zihuatanejo63/neuralclear/blob/54bd57f9db348d3c8b50f4537a1436b96434b460/docs/p0-live-stripe-payout-jp-continuation-2026-10-22.md"
-                  ><span data-i="s32">Read the test-chain evidence</span> →</a
-                >
-              </article>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section class="sec" id="api">
-        <div class="wrap">
-          <p data-i="s39" class="mk">06 / BUILD WITH IT</p>
-          <h2 data-i="s40">An open protocol. A place to start.</h2>
-          <p data-i="s41">
-            Explore the gateway request examples, read the specification and
-            bring your own agent workflow.
-          </p>
-          <div class="doclinks">
-            <a
-              href="https://github.com/Zihuatanejo63/neuralclear/blob/main/SPEC.md"
-              ><span data-i="s42">Specification</span> →</a
-            ><a
-              href="https://github.com/Zihuatanejo63/neuralclear/tree/main/docs"
-              ><span data-i="s43">Protocol documents</span> →</a
-            ><a href="https://github.com/Zihuatanejo63/neuralclear">GitHub</a
-            ><a href="./llms.txt">llms.txt</a
-            ><a href="./.well-known/agent-skills">agent-skills</a>
-          </div>
-          <div class="api">
-            <div class="eps" id="eplist">
-              <details>
-                <summary>POST /v1/accounts</summary>
-                <pre class="eout">
-curl -X POST $GW/v1/accounts \
-  -H "X-NeuralClear-Api-Key: $KEY" \
-  -d '{"account":"owner.acme","deposit":200}'
+          </span>
+          <strong>NeuralClear</strong>
+        </a>
 
-→ {"account":"owner.acme","balance":200}</pre
-                >
-              </details>
-              <details>
-                <summary>POST /v1/clear</summary>
-                <pre class="eout">
-curl -X POST $GW/v1/clear -d '{
-  "buyer_owner": "owner.acme",
-  "provider_url": "http://provider:8001",
-  "capability": "echo.text",
-  "payload": {"msg": "hi"}
-}'
+        <nav class="dock-links" aria-label="Chapters">
+          <a href="#hero" class="dl-item active" data-sec="hero" data-i="navOverview">Overview</a>
+          <a href="#layers" class="dl-item" data-sec="layers" data-i="navLayers">L1–L5</a>
+          <a href="#xray" class="dl-item" data-sec="xray" data-i="navXray">Wire Prism</a>
+          <a href="#shield" class="dl-item" data-sec="shield" data-i="navShield">Trust Shield</a>
+          <a href="#receipt" class="dl-item" data-sec="receipt" data-i="navReceipt">Proof</a>
+          <a href="#start" class="dl-item" data-sec="start" data-i="navStart">Start</a>
+        </nav>
 
-# gateway: quote → escrow hold → remote HTTP
-# execution → proof → release → signed receipt
-→ {"receipt_id":"rcpt_tx_…","amount":10,"fee":1}</pre
-                >
-              </details>
-              <details>
-                <summary>POST /v1/channels</summary>
-                <pre class="eout">
-curl -X POST $GW/v1/channels -d '{
-  "buyer":"owner.acme",
-  "provider":"agent.embedder",
-  "deposit":120}'
-
-→ {"channel_id":"chan_8f58…","spendable":117}</pre
-                >
-              </details>
-              <details>
-                <summary>POST /v1/channels/{id}/meter</summary>
-                <pre class="eout">
-curl -X POST $GW/v1/channels/chan_8f58…/meter -d '{
-  "capability":"embed.text",
-  "amount":1,
-  "payload_hash":"sha256:9f2c…"}'
-
-→ {"sequence":42,
-   "prev_hash":"d31b…",
-   "record_hash":"77af…"}</pre
-                >
-              </details>
-              <details>
-                <summary>POST /v1/channels/{id}/settle</summary>
-                <pre class="eout">
-curl -X POST $GW/v1/channels/chan_8f58…/settle
-
-→ {"tasks_metered":100,
-   "net_to_provider":100,
-   "refunded_to_buyer":17,
-   "protocol_fee":3,
-   "chain_head":"a90c…",
-   "signature":"hmac-sha256:…"}</pre
-                >
-              </details>
-              <details>
-                <summary>POST /v1/disputes</summary>
-                <pre class="eout">
-curl -X POST $GW/v1/disputes -d '{
-  "transaction_id":"tx_d4f0…",
-  "raised_by":"owner.acme",
-  "reason":"report never delivered"}'
-
-# resolutions: refund | slash | split | settle
-# refund moves money BACK — tested, not implied</pre
-                >
-              </details>
-              <details>
-                <summary>GET /v1/ledger</summary>
-                <pre class="eout">
-curl $GW/v1/ledger
-
-→ {"balances":{"owner.acme":356,
-     "agent.research_pro":40,
-     "agent.embedder":100},
-   "fee_pool":4,
-   "escrow_total":0,
-   "total_supply":500}</pre
-                >
-              </details>
-            </div>
-            <div class="output">
-              <p class="mk example-label" data-i="example">
-                EXAMPLE / NOT LIVE
-              </p>
-              <pre class="eout" id="epcode" tabindex="0">
-curl -X POST $GW/v1/accounts \
-  -H "X-NeuralClear-Api-Key: $KEY" \
-  -d '{"account":"owner.acme","deposit":200}'
-
-→ {"account":"owner.acme","balance":200}</pre
-              >
-            </div>
-          </div>
-          <p data-i="s44" class="note">
-            Request examples from the reference implementation. Run them against
-            your own gateway.
-          </p>
-        </div>
-      </section>
-      <section class="sec" id="next">
-        <div class="wrap">
-          <p class="mk" data-i="nextLabel">07 / NEXT</p>
-          <h2 data-i="nextTitle">
-            From a verified chain to shared infrastructure.
-          </h2>
-          <ol class="roadmap">
-            <li>
-              <p class="mk" data-i="nextDate">2026-10-29 / TARGET</p>
-              <h3 data-i="next1">Close the test payout loop.</h3>
-              <p data-i="next1Body">
-                Funds are scheduled to become available at 08:00 UTC+8. Next:
-                attempt and verify the final test payout. Completion remains
-                subject to Stripe availability and response.
-              </p>
-            </li>
-            <li>
-              <p class="mk" data-i="next2Tag">NEXT / HOSTED GATEWAY</p>
-              <h3 data-i="next2">Make the protocol easier to try.</h3>
-              <p data-i="next2Body">
-                A hosted developer gateway, with durable records and operational
-                controls, is the next infrastructure milestone.
-              </p>
-            </li>
-            <li>
-              <p class="mk" data-i="next3Tag">NEXT / DESIGN PARTNERS</p>
-              <h3 data-i="next3">Connect a real agent workflow.</h3>
-              <p data-i="next3Body">
-                Invite design partners to define a service, its budget policy
-                and a verifiable settlement path.
-              </p>
-            </li>
-          </ol>
-          <p class="note" data-i="nextBoundary">
-            Alongside these milestones: distributed persistence, execution-proof
-            integrations and licensed custody partnerships. Current signatures
-            authenticate records; TEE/ZK execution verification is a future
-            integration.
-          </p>
-          <p class="note" data-i="s9">
-            Internal escrow reserves credits. Licensed partners provide
-            real-world custody and compliance.
-          </p>
-        </div>
-      </section>
-      <section class="sec" id="partners">
-        <figure class="scene-figure close-figure">
-          <div class="scene-stage">
-            <svg
-              class="scene-fallback"
-              viewBox="0 0 1000 360"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              <g fill="none" stroke="currentColor" stroke-width="1">
-                <path d="M-40 0 C250 -70 600 80 1040 0" />
-                <path d="M-40 27 C250 -53 600 115 1040 23" />
-                <path d="M-40 54 C250 -36 600 150 1040 46" />
-                <path d="M-40 81 C250 -19 600 185 1040 69" />
-                <path d="M-40 108 C250 -2 600 220 1040 92" />
-                <path d="M-40 135 C250 15 600 255 1040 115" />
-                <path d="M-40 162 C250 32 600 290 1040 138" />
-                <path d="M-40 189 C250 49 600 325 1040 161" />
-                <path d="M-40 216 C250 66 600 360 1040 184" />
-                <path d="M-40 243 C250 83 600 395 1040 207" />
-                <path d="M-40 270 C250 100 600 430 1040 230" />
-                <path d="M-40 297 C250 117 600 465 1040 253" />
-                <path d="M-40 324 C250 134 600 500 1040 276" />
-                <path d="M-40 351 C250 151 600 535 1040 299" />
-                <path d="M-40 378 C250 168 600 570 1040 322" />
-                <path d="M-40 405 C250 185 600 605 1040 345" />
-              </g></svg
-            ><canvas
-              class="section-scene"
-              data-scene="close"
-              aria-hidden="true"
-            ></canvas>
-          </div>
-        </figure>
-        <div class="wrap">
-          <p data-i="s45" class="mk">08 / BUILD THE NEXT LAYER</p>
-          <h2 data-i="s46">What could your agents do together?</h2>
-          <p data-i="s47" class="sub">
-            For design partners, agent-platform founders and investors: help
-            shape the clearing layer for agent-to-agent commerce. Start with one
-            service, one budget and one verifiable outcome.
-          </p>
+        <div class="dock-actions">
           <a
-            class="btn pri"
-            href="https://github.com/Zihuatanejo63/neuralclear/issues/new?title=Design%20partner%20inquiry"
-            ><span data-i="s48">Start a conversation</span></a
+            class="commit-chip"
+            href="https://github.com/Zihuatanejo63/neuralclear/tree/codex-local-rounds-2026-10-22"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Verified V1.3.1 protocol commit"
           >
-          <p data-i="s49" class="note">
-            Opens a public GitHub issue. Describe your use case; keep
-            credentials, personal data and customer information private.
+            <span class="status-pearl" aria-hidden="true"></span>
+            <span>V1.3.1</span>
+          </a>
+
+          <div class="lang-capsule" id="lang-capsule" role="group" aria-label="Language / 语言">
+            <span class="lang-droplet" aria-hidden="true"></span>
+            <button type="button" class="lc-btn active" data-lang="en" aria-pressed="true">EN</button>
+            <button type="button" class="lc-btn" data-lang="zh" aria-pressed="false">中文</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- =================================================================
+           ACT 01 · MORNING CERAMIC & LIQUID GLASS (#FBFBFD)
+           ================================================================= -->
+      <section class="chapter ch-ceramic" id="hero" data-chrome-mode="light">
+        <!-- Warm breathing sunlight & sky-mist ambient orbs for Liquid Glass translucency -->
+        <div class="ambient-canvas" aria-hidden="true">
+          <span class="orb orb-champagne"></span>
+          <span class="orb orb-sky"></span>
+          <span class="orb orb-mint"></span>
+        </div>
+
+        <div class="container hero-stack">
+          <div class="eyebrow-pill liquid-glass-light">
+            <span class="status-pearl" aria-hidden="true"></span>
+            <span data-i="heroEyebrow">Open Inter-Agent Protocol · MIT · Non-Custodial</span>
+          </div>
+
+          <h1 class="apple-h1">
+            <span data-i="h1Line1">Collaboration,</span>
+            <span class="warm-metallic" data-i="h1Line2">distilled to pure signal.</span>
+          </h1>
+
+          <p class="apple-lead" data-i="heroLead">
+            When autonomous agents delegate work across boundaries, raw point-to-point transcripts bloat context, leak private keys, and fracture trust. NeuralClear brings an open L1–L5 narrow waist—so intent flows effortlessly and every outcome carries verifiable proof.
           </p>
+
+          <!-- Centerpiece Interactive Liquid-Glass Sculpture: Silk Threads & Optical Lens -->
+          <div class="sculpture-card liquid-glass-light sheen-surface" id="sculpture-card">
+            <div class="sc-toolbar">
+              <div class="sc-title-group">
+                <span class="sc-dot" id="sc-dot" aria-hidden="true"></span>
+                <span class="sc-state" id="sc-state" data-i="stateChaos">Unbounded O(N²) Transcript Copies</span>
+              </div>
+
+              <button type="button" class="glass-toggle-btn" id="waist-btn" aria-pressed="false">
+                <span class="gt-knob" aria-hidden="true"></span>
+                <span id="waist-btn-txt" data-i="btnFocus">Focus through Narrow Waist</span>
+              </button>
+            </div>
+
+            <div class="sc-stage" id="sc-stage" title="Click or move pointer to interact">
+              <svg id="silk-svg" viewBox="0 0 920 340" role="img" aria-label="Interactive Silk Conduit & Liquid Glass Lens">
+                <defs>
+                  <linearGradient id="grad-chaos" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#86868B" stop-opacity="0.32" />
+                    <stop offset="50%" stop-color="#D96B52" stop-opacity="0.58" />
+                    <stop offset="100%" stop-color="#86868B" stop-opacity="0.32" />
+                  </linearGradient>
+                  <linearGradient id="grad-focused" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#5AC8FA" stop-opacity="0.55" />
+                    <stop offset="50%" stop-color="#0071E3" stop-opacity="0.95" />
+                    <stop offset="100%" stop-color="#34C759" stop-opacity="0.75" />
+                  </linearGradient>
+                  <radialGradient id="lens-fill" cx="35%" cy="30%" r="70%">
+                    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92" />
+                    <stop offset="58%" stop-color="#EBF4FF" stop-opacity="0.52" />
+                    <stop offset="100%" stop-color="#D2E4FA" stop-opacity="0.28" />
+                  </radialGradient>
+                  <filter id="soft-glow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="5" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                </defs>
+
+                <!-- Subtle studio horizon ticks -->
+                <line x1="48" y1="170" x2="872" y2="170" stroke="rgba(29,29,31,0.06)" stroke-width="1" />
+                <circle cx="460" cy="170" r="124" fill="none" stroke="rgba(29,29,31,0.06)" stroke-width="1" />
+
+                <!-- 18 Silky Bézier Filaments driven by spring physics in site.js -->
+                <g id="silk-threads" fill="none" stroke-linecap="round"></g>
+
+                <!-- Central Optical Liquid-Glass Narrow-Waist Lens -->
+                <g id="optical-lens" transform="translate(460 170)">
+                  <circle r="68" fill="url(#lens-fill)" stroke="rgba(255,255,255,0.95)" stroke-width="2" />
+                  <circle r="67" fill="none" stroke="rgba(0,113,227,0.18)" stroke-width="1" />
+                  <circle id="lens-halo" r="52" fill="none" stroke="rgba(0,113,227,0.22)" stroke-width="1" stroke-dasharray="4 5" />
+                  <!-- Smooth hyperbolic waist curves -->
+                  <path
+                    id="lens-curves"
+                    d="M-26 -34 C-6 -12, -6 12, -26 34 M26 -34 C6 -12, 6 12, 26 34"
+                    fill="none"
+                    stroke="#1D1D1F"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                  />
+                  <circle id="lens-jewel" r="5.5" fill="#D96B52" />
+                </g>
+              </svg>
+            </div>
+
+            <div class="sc-metrics">
+              <div class="scm-cell">
+                <span data-i="m1Label">Wire Transfer</span>
+                <strong id="m-wire" class="val-warn">1.26 MB</strong>
+              </div>
+              <div class="scm-cell">
+                <span data-i="m2Label">Schema Prompt</span>
+                <strong id="m-schema" class="val-warn">822 KB</strong>
+              </div>
+              <div class="scm-cell">
+                <span data-i="m3Label">Confidential Keys</span>
+                <strong id="m-leaks" class="val-warn">18 Exposed</strong>
+              </div>
+              <div class="scm-cell">
+                <span data-i="m4Label">Verified Suite</span>
+                <strong class="val-steady">183 / 0 OK</strong>
+              </div>
+            </div>
+          </div>
+
+          <p class="micro-caption" data-i="illCaption">
+            Interactive topology model anchored to the published 9-task loopback benchmark · Not live network traffic
+          </p>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           PORTAL TRANSITION · SOFT SQUIRCLE EXPANSION INTO NATURAL TITANIUM
+           ================================================================= -->
+      <div class="portal-bridge" id="portal-bridge" aria-hidden="true">
+        <div class="portal-sticky">
+          <div class="portal-card" id="portal-card">
+            <div class="portal-glow"></div>
+            <div class="portal-copy">
+              <p class="eyebrow-dark" data-i="portalKicker">Five Modular Layers</p>
+              <h2 data-i="portalTitle">Engineered like a system.<br />Adoptable one piece at a time.</h2>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- =================================================================
+           ACT 02 · DEEP NATURAL TITANIUM (#0B0C10) — HORIZONTAL GLASS GALLERY
+           ================================================================= -->
+      <section class="chapter ch-titanium" id="layers" data-chrome-mode="dark">
+        <div class="reel-sticky">
+          <div class="titanium-aurora" aria-hidden="true"></div>
+
+          <div class="container reel-top">
+            <div>
+              <p class="eyebrow-dark" data-i="lKicker">L1 – L5 Architecture</p>
+              <h2 class="section-h2 dark-ink" data-i="lHeading">A quiet narrow waist beneath every agent.</h2>
+            </div>
+
+            <div class="pill-selector" role="tablist" aria-label="Protocol Layers">
+              <button type="button" class="ps-btn active" data-jump="0">L1</button>
+              <button type="button" class="ps-btn" data-jump="1">L2</button>
+              <button type="button" class="ps-btn" data-jump="2">L3</button>
+              <button type="button" class="ps-btn" data-jump="3">L4</button>
+              <button type="button" class="ps-btn" data-jump="4">L5</button>
+            </div>
+          </div>
+
+          <div class="gallery-viewport">
+            <div class="gallery-track" id="gallery-track">
+              <!-- Silky Optical Fiber Thread Self-Drawing Across All 5 Glass Cards -->
+              <svg class="fiber-thread" viewBox="0 0 4600 120" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="fiber-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#64D2FF" />
+                    <stop offset="50%" stop-color="#FFFFFF" />
+                    <stop offset="100%" stop-color="#5CE1B8" />
+                  </linearGradient>
+                </defs>
+                <path
+                  class="fiber-base"
+                  d="M 60 60 C 520 60, 620 26, 980 26 L 1460 26 C 1780 26, 1880 94, 2240 94 L 2740 94 C 3060 94, 3180 38, 3520 38 L 4540 38"
+                />
+                <path
+                  id="fiber-lit"
+                  class="fiber-lit"
+                  d="M 60 60 C 520 60, 620 26, 980 26 L 1460 26 C 1780 26, 1880 94, 2240 94 L 2740 94 C 3060 94, 3180 38, 3520 38 L 4540 38"
+                />
+              </svg>
+
+              <!-- CARD L1 -->
+              <article class="layer-glass liquid-glass-dark sheen-surface">
+                <div class="lg-top">
+                  <span class="lg-badge">L1 · Standalone</span>
+                  <span class="lg-mod">neuralclear.protocol</span>
+                </div>
+                <div class="lg-diagram">
+                  <svg viewBox="0 0 300 150" aria-hidden="true">
+                    <rect x="24" y="32" width="78" height="86" rx="16" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.18)" />
+                    <rect x="198" y="32" width="78" height="86" rx="16" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.18)" />
+                    <path d="M102 56 C136 56, 138 75, 150 75 C162 75, 164 56, 198 56" fill="none" stroke="#64D2FF" stroke-width="2" />
+                    <path d="M102 94 C136 94, 138 75, 150 75 C162 75, 164 94, 198 94" fill="none" stroke="#5CE1B8" stroke-width="2" />
+                    <circle cx="150" cy="75" r="16" fill="rgba(255,255,255,0.12)" stroke="#FFFFFF" stroke-width="1.5" />
+                    <text x="63" y="79" text-anchor="middle" fill="#E5E5EA" font-size="10" font-family="JetBrains Mono, monospace">JSON</text>
+                    <text x="237" y="79" text-anchor="middle" fill="#64D2FF" font-size="10" font-family="JetBrains Mono, monospace">NCBF</text>
+                  </svg>
+                </div>
+                <h3 data-i="l1Title">Connectivity &amp; Narrow Waist</h3>
+                <p data-i="l1Body">CausalEnvelope unites human-readable JSON-UTF8 and zero-Base64 binary NCBF-v1 under one canonical digest, bridging MCP and A2A with pinned-IP DNS guards.</p>
+                <div class="lg-chips"><span>NCBF-v1</span><span>Pinned-IP SSRF</span><span>MCP + A2A</span></div>
+              </article>
+
+              <!-- CARD L2 -->
+              <article class="layer-glass liquid-glass-dark sheen-surface">
+                <div class="lg-top">
+                  <span class="lg-badge">L2 · Standalone</span>
+                  <span class="lg-mod">neuralclear.discovery</span>
+                </div>
+                <div class="lg-diagram">
+                  <svg viewBox="0 0 300 150" aria-hidden="true">
+                    <rect x="34" y="22" width="232" height="28" rx="10" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.15)" />
+                    <rect x="64" y="62" width="172" height="28" rx="10" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.25)" />
+                    <rect x="96" y="102" width="108" height="30" rx="12" fill="rgba(100,210,255,0.14)" stroke="#64D2FF" stroke-width="1.5" />
+                    <text x="150" y="40" text-anchor="middle" fill="#A1A1A6" font-size="9" font-family="JetBrains Mono, monospace">Tier 0 · &lt; 400 B Card</text>
+                    <text x="150" y="80" text-anchor="middle" fill="#E5E5EA" font-size="9" font-family="JetBrains Mono, monospace">Tier 1 · Domain Filter</text>
+                    <text x="150" y="121" text-anchor="middle" fill="#64D2FF" font-size="9" font-family="JetBrains Mono, monospace">ETag / 304 Hit</text>
+                  </svg>
+                </div>
+                <h3 data-i="l2Title">Progressive Schema &amp; Vault</h3>
+                <p data-i="l2Body">Eliminates 99.55% of schema prompt bloat via Tier 0–2 ETag caching, while SharedContextVault stores multimodal assets once under revocable nc-grant:v1 tokens.</p>
+                <div class="lg-chips"><span>-99.55% Schema</span><span>-94.35% Wire</span><span>0 Leaks</span></div>
+              </article>
+
+              <!-- CARD L3 -->
+              <article class="layer-glass liquid-glass-dark sheen-surface">
+                <div class="lg-top">
+                  <span class="lg-badge">L3 · Standalone</span>
+                  <span class="lg-mod">neuralclear.collaboration</span>
+                </div>
+                <div class="lg-diagram">
+                  <svg viewBox="0 0 300 150" aria-hidden="true">
+                    <path d="M26 52 Q95 24, 150 52 T274 52" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.4" />
+                    <path d="M26 76 Q95 48, 150 76 T274 76" fill="none" stroke="#5CE1B8" stroke-width="2.4" />
+                    <path d="M26 100 Q95 72, 150 100 T274 100" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.4" />
+                    <circle cx="150" cy="76" r="10" fill="rgba(92,225,184,0.25)" stroke="#5CE1B8" stroke-width="1.8" />
+                    <circle cx="150" cy="76" r="3.5" fill="#FFFFFF" />
+                  </svg>
+                </div>
+                <h3 data-i="l3Title">Full-Duplex Stream &amp; Steer</h3>
+                <p data-i="l3Body">One persistent HTTP/1.1 Keep-Alive SSE socket per specialist streams milestones with Last-Event-ID recovery and mid-flight steer updates without restarting work.</p>
+                <div class="lg-chips"><span>Keep-Alive SSE</span><span>Last-Event-ID</span><span>Live Steer</span></div>
+              </article>
+
+              <!-- CARD L4 -->
+              <article class="layer-glass liquid-glass-dark sheen-surface">
+                <div class="lg-top">
+                  <span class="lg-badge">L4 · Standalone</span>
+                  <span class="lg-mod">neuralclear.trust</span>
+                </div>
+                <div class="lg-diagram">
+                  <svg viewBox="0 0 300 150" aria-hidden="true">
+                    <circle cx="132" cy="75" r="34" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.28)" stroke-width="1.4" />
+                    <circle cx="168" cy="75" r="34" fill="rgba(100,210,255,0.09)" stroke="#64D2FF" stroke-width="1.6" />
+                    <circle cx="150" cy="75" r="5" fill="#FFFFFF" />
+                  </svg>
+                </div>
+                <h3 data-i="l4Title">Cryptographic Authority &amp; Saga</h3>
+                <p data-i="l4Body">8.56× faster OpenSSL Ed25519 with 8-point torsion defense, self-certifying did:nc key rotation, TaintedValue isolation, and two-phase EffectCommitToken rollback.</p>
+                <div class="lg-chips"><span>Torsion-Safe</span><span>did:nc Rotation</span><span>2-Phase Saga</span></div>
+              </article>
+
+              <!-- CARD L5 -->
+              <article class="layer-glass liquid-glass-dark sheen-surface">
+                <div class="lg-top">
+                  <span class="lg-badge opt">L5 · Optional</span>
+                  <span class="lg-mod">neuralclear.commerce</span>
+                </div>
+                <div class="lg-diagram">
+                  <svg viewBox="0 0 300 150" aria-hidden="true">
+                    <path d="M32 38 C116 38, 134 75, 186 75" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="1.4" />
+                    <path d="M32 75 L186 75" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="1.4" />
+                    <path d="M32 112 C116 112, 134 75, 186 75" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="1.4" />
+                    <line x1="186" y1="75" x2="246" y2="75" stroke="#5CE1B8" stroke-width="3" stroke-linecap="round" />
+                    <rect x="244" y="57" width="36" height="36" rx="10" fill="rgba(92,225,184,0.16)" stroke="#5CE1B8" stroke-width="1.6" />
+                    <path d="M255 75 L260 80 L270 69" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
+                  </svg>
+                </div>
+                <h3 data-i="l5Title">Netted Settlement &amp; Receipts</h3>
+                <p data-i="l5Body">AcceptanceSpec validates deliverables before metering. Complementary to per-call HTTP x402: reconcile dozens of micro-actions into one verifiable receipt on any rail.</p>
+                <div class="lg-chips"><span>AcceptanceSpec</span><span>StrictEscrow</span><span>Rail-Agnostic</span></div>
+              </article>
+            </div>
+          </div>
+
+          <div class="container reel-bottom">
+            <span data-i="reelCaption">Scroll gently to glide across all five independent layers</span>
+            <div class="progress-hairline"><i id="reel-progress"></i></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           ACT 03 · MIDNIGHT SAPPHIRE OPTICAL CHAMBER — LIQUID GLASS PRISM LENS
+           ================================================================= -->
+      <section class="chapter ch-sapphire" id="xray" data-chrome-mode="dark">
+        <div class="sapphire-glow" aria-hidden="true"></div>
+        <div class="container">
+          <div class="sec-header">
+            <p class="eyebrow-dark" data-i="xKicker">Dual-Format Wire Symmetry</p>
+            <h2 class="section-h2 dark-ink">
+              <span data-i="xTitle1">Slide the glass prism.</span>
+              <span class="cool-metallic" data-i="xTitle2">One digest, zero bloat.</span>
+            </h2>
+            <p class="section-sub dark-sub" data-i="xSub">
+              Base64 encoding inflates 3D meshes, audio, and 48 KB SVG assets by 33%. Drag the frosted optical bar below to compare human-readable JSON-UTF8 on the left with raw NCBF-v1 binary frames on the right—both producing the exact same Ed25519 semantic digest.
+            </p>
+          </div>
+
+          <!-- Interactive Artifact #2: Liquid-Glass Beveled Prism Split Lens -->
+          <div class="prism-window liquid-glass-dark sheen-surface" id="prism-window">
+            <!-- Underlying Layer: NCBF-v1 Binary Stream -->
+            <div class="pw-pane pw-binary">
+              <div class="pw-head">
+                <span class="pw-tag">NCBF-v1 Binary Frame · 0x4E434246</span>
+                <span class="pw-pill">0% Base64 Overhead · Direct 48 KB Slot</span>
+              </div>
+              <pre class="pw-code bin-tint">0000  4E 43 42 46 01  00 00 01 1A   Magic "NCBF" v1 + Header(282 B)
+0009  7B 22 65 6E 76 5F 69 64 22    Canonical I-JSON Control Metadata
+0030  64 69 64 3A 6E 63 3A 65 64    Sender did:nc:ed25519:z6Mk…tZxP
+0064  00 00 01 9B 4A 8D 2C 00  B7   Timestamp + 128-bit Replay Nonce
+0088  6E 63 2D 67 72 61 6E 74 3A    Grant nc-grant:v1:rev4 (kit.svg)
+011A  00 01  00 00 C0 00  3C 73 76  Slot #0 · 49,152 Raw Bytes Streamed
+C124  9C 4A 7E 1F 83 D0 … 41 B8 02  Semantic Digest (Identical 32 B)
+C144  6F 91 C2 A8 04 D7 … C5 A0 03  Ed25519 Signature (Torsion-Safe)</pre>
+            </div>
+
+            <!-- Clipped Top Layer: JSON-UTF8 Envelope -->
+            <div class="pw-pane pw-json" id="prism-clip">
+              <div class="pw-head">
+                <span class="pw-tag">JSON-UTF8 Envelope · RFC 7493 I-JSON</span>
+                <span class="pw-pill">Human-Auditable · 2⁵³ Safe Integer Guard</span>
+              </div>
+              <pre class="pw-code">{
+  "schema": "NeuralClear/causal-envelope/v1",
+  "envelope_id": "env_01JFX9K2P8",
+  "sender_did": "did:nc:ed25519:z6Mkf5rGMoat…tZxP",
+  "ts_ms": 1766477200000, "nonce": "b7e29a04f11c8830",
+  "capability": "design.brand_tokens",
+  "context_grant": "nc-grant:v1:rev4:allow=assets/kit.svg",
+  "binary_manifest": [{ "slot": "kit.svg", "bytes": 49152 }],
+  "semantic_digest": "sha256:9c4a7e1f83d0…41b802"
+}</pre>
+            </div>
+
+            <!-- Thick Beveled Liquid Glass Handle -->
+            <div
+              class="prism-bar"
+              id="prism-bar"
+              role="slider"
+              tabindex="0"
+              aria-label="Slide Liquid Glass Wire Prism"
+              aria-valuemin="10"
+              aria-valuemax="90"
+              aria-valuenow="52"
+            >
+              <span class="prism-pill-handle">
+                <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+                  <path d="M7 6 L3 10 L7 14 M13 6 L17 10 L13 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </span>
+            </div>
+
+            <div class="pw-footer">
+              <span data-i="digestTitle">Invariant Semantic Digest</span>
+              <code>sha256:9c4a7e1f83d0…41b802</code>
+              <strong data-i="digestIdentical">Identical Across Both Formats ✓</strong>
+            </div>
+          </div>
+
+          <!-- Empirical 4-Way Benchmark Glass Card -->
+          <div class="bench-glass liquid-glass-dark sheen-surface">
+            <div class="bg-head">
+              <div>
+                <span class="eyebrow-dark" data-i="bKicker">Loopback TCP Benchmark · 100 Tools + 48 KB SVG</span>
+                <h3 data-i="bTitle">Scale the workload, feel the quiet efficiency.</h3>
+              </div>
+              <div class="range-capsule">
+                <label for="bench-range"><span data-i="bScale">Tasks / specialist</span> · <strong id="bench-val">3×3 = 9</strong></label>
+                <input type="range" id="bench-range" min="1" max="12" value="3" step="1" />
+              </div>
+            </div>
+
+            <div class="bg-bars" id="bg-bars"></div>
+
+            <div class="bg-foot">
+              <span data-i="bNote">On 127.0.0.1 TCP sockets, Mode 4 completes 39 authenticated HTTP/SSE turns in ~144 ms (8.56× faster with OpenSSL Ed25519, with zero-dependency Python fallback).</span>
+              <a
+                class="subtle-arrow"
+                href="https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/docs/benchmark-four-way-substrate.md"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span data-i="bLink">Benchmark report</span> ↗
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           ACT 04 · WARM SILICON DARKROOM — LIQUID GLASS OPTICAL TRUST SHIELD
+           ================================================================= -->
+      <section class="chapter ch-silicon" id="shield" data-chrome-mode="dark">
+        <div class="amber-glow" aria-hidden="true"></div>
+        <div class="container">
+          <div class="sec-header">
+            <p class="eyebrow-amber" data-i="sKicker">Resilient by Construction · V1.3 Hardening</p>
+            <h2 class="section-h2 dark-ink">
+              <span data-i="sTitle1">Untrusted inputs,</span>
+              <span class="amber-metallic" data-i="sTitle2">absorbed with grace.</span>
+            </h2>
+            <p class="section-sub dark-sub" data-i="sSub">
+              Peer outputs are never treated as trusted commands. Tap any real red-team vector tested in V1.3 to watch the optical boundary neutralize the anomaly before it touches your core runtime.
+            </p>
+          </div>
+
+          <div class="shield-grid">
+            <div class="vector-pills" role="group" aria-label="Security Test Vectors">
+              <button type="button" class="vp-card liquid-glass-dark active" data-vec="torsion">
+                <span class="vp-num">01</span>
+                <div>
+                  <strong data-i="v1Name">Edwards25519 Torsion Point</strong>
+                  <small>8-point small-order subgroup check</small>
+                </div>
+              </button>
+
+              <button type="button" class="vp-card liquid-glass-dark" data-vec="taint">
+                <span class="vp-num">02</span>
+                <div>
+                  <strong data-i="v2Name">Peer Prompt-Rail Injection</strong>
+                  <small>TaintedValue + 2-Phase Saga token</small>
+                </div>
+              </button>
+
+              <button type="button" class="vp-card liquid-glass-dark" data-vec="ssrf">
+                <span class="vp-num">03</span>
+                <div>
+                  <strong data-i="v3Name">DNS-Rebinding SSRF</strong>
+                  <small>Zero-TOCTOU pinned-IP socket</small>
+                </div>
+              </button>
+
+              <button type="button" class="vp-card liquid-glass-dark" data-vec="ijson">
+                <span class="vp-num">04</span>
+                <div>
+                  <strong data-i="v4Name">2⁵³+1 Precision Drift</strong>
+                  <small>RFC 7493 cross-language parity</small>
+                </div>
+              </button>
+            </div>
+
+            <!-- Interactive Artifact #3: Rippling Liquid-Glass Optical Shield SVG -->
+            <div class="shield-chamber liquid-glass-dark sheen-surface">
+              <svg id="shield-svg" viewBox="0 0 660 270" role="img" aria-label="Optical Trust Shield Simulation">
+                <defs>
+                  <linearGradient id="shield-arc-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.1" />
+                    <stop offset="50%" stop-color="#F5B971" stop-opacity="0.85" />
+                    <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.1" />
+                  </linearGradient>
+                </defs>
+
+                <line x1="64" y1="135" x2="596" y2="135" stroke="rgba(255,255,255,0.08)" stroke-dasharray="4 6" />
+
+                <!-- Left External Peer -->
+                <g transform="translate(88 135)">
+                  <circle r="28" fill="rgba(255,123,114,0.1)" stroke="rgba(255,123,114,0.45)" stroke-width="1.4" />
+                  <circle r="5" fill="#FF7B72" />
+                  <text y="46" text-anchor="middle" fill="#A1A1A6" font-size="10" font-family="Inter, sans-serif">External Peer</text>
+                </g>
+
+                <!-- Right Protected Core -->
+                <g transform="translate(568 135)">
+                  <circle r="30" fill="rgba(92,225,184,0.1)" stroke="rgba(92,225,184,0.5)" stroke-width="1.4" />
+                  <circle r="6" fill="#5CE1B8" />
+                  <text y="48" text-anchor="middle" fill="#E5E5EA" font-size="10" font-family="Inter, sans-serif">Caller Core</text>
+                </g>
+
+                <!-- Curved Liquid-Glass Optical Meniscus Shield -->
+                <path
+                  id="meniscus-outer"
+                  d="M 336 34 Q 302 135, 336 236"
+                  fill="none"
+                  stroke="url(#shield-arc-grad)"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M 346 48 Q 318 135, 346 222"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.22)"
+                  stroke-width="1.2"
+                  stroke-linecap="round"
+                />
+
+                <!-- Inbound Pulse + Harmonic Absorption Ripples -->
+                <circle id="pulse-orb" cx="120" cy="135" r="7" fill="#FF7B72" opacity="0" />
+                <circle id="ripple-1" cx="322" cy="135" r="8" fill="none" stroke="#F5B971" stroke-width="1.8" opacity="0" />
+                <circle id="ripple-2" cx="322" cy="135" r="8" fill="none" stroke="#FFFFFF" stroke-width="1" opacity="0" />
+              </svg>
+
+              <div class="shield-readout">
+                <span class="sr-pill" id="sr-pill">NEUTRALIZED</span>
+                <div>
+                  <strong id="sr-title">Edwards25519 8-Point Torsion Rejection</strong>
+                  <p id="sr-desc">Canonical scalar and small-order torsion points are rejected identically across OpenSSL Python and zero-dependency Node.js verifiers.</p>
+                  <code id="sr-code">neuralclear/trust/crypto_accel.py</code>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           ACT 05 · SILVER TITANIUM STUDIO (#F5F5F7) — APPLE CARD RECEIPT & LOUPE
+           ================================================================= -->
+      <section class="chapter ch-silver" id="receipt" data-chrome-mode="light">
+        <div class="container">
+          <div class="sec-header">
+            <p class="eyebrow-light" data-i="rKicker">Verifiable Outcomes</p>
+            <h2 class="section-h2 light-ink">
+              <span data-i="rTitle1">Crafted in code.</span>
+              <span class="warm-metallic" data-i="rTitle2">Verified without trust.</span>
+            </h2>
+            <p class="section-sub light-sub" data-i="rSub">
+              Glide the Liquid Glass optical loupe across the titanium settlement specimen below to inspect laser-engraved cryptographic proof metadata, backed by public CI logs and test-mode settlement reports.
+            </p>
+          </div>
+
+          <div class="proof-split">
+            <!-- Interactive Artifact #4: Laser-Etched Titanium Card + Refringent Liquid Glass Loupe -->
+            <figure class="titanium-card" id="titanium-card">
+              <svg class="ti-guilloche" id="ti-guilloche" viewBox="0 0 600 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+
+              <div class="ti-body">
+                <div class="ti-top">
+                  <span class="ti-brand">NeuralClear</span>
+                  <span class="ti-chip" data-i="tiSpecimen">TEST-MODE SPECIMEN · NC-01</span>
+                </div>
+
+                <div class="ti-center">
+                  <div>
+                    <h3 data-i="tiHeading">Signed Net Receipt</h3>
+                    <p>escrow-v1 · Merkle Chain · Ed25519</p>
+                  </div>
+                  <div class="ti-seal" aria-label="VALID">
+                    <svg viewBox="0 0 56 56" width="48" height="48" aria-hidden="true">
+                      <circle cx="28" cy="28" r="25" fill="rgba(20,133,96,0.08)" stroke="#148560" stroke-width="1.5" />
+                      <path d="M18 28.5 L24.5 35 L38 21" fill="none" stroke="#148560" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span>VALID</span>
+                  </div>
+                </div>
+
+                <dl class="ti-specs">
+                  <div><dt data-i="ts1">Test Settlement</dt><dd>USD 0.50 → JPY 73 Net</dd></div>
+                  <div><dt data-i="ts2">Substrate Commit</dt><dd>1bb6ff5 · 183 OK</dd></div>
+                  <div><dt data-i="ts3">Stripe Record</dt><dd>54bd57f · Test Mode</dd></div>
+                  <div><dt data-i="ts4">Custody Model</dt><dd data-i="ts4v">Non-Custodial Credits</dd></div>
+                </dl>
+
+                <figcaption class="ti-foot" data-i="tiFoot">
+                  Hover or tap to inspect with optical glass loupe · Visual representation, no live transfer runs here
+                </figcaption>
+              </div>
+
+              <!-- True Beveled Liquid Glass Loupe Overlay -->
+              <div class="glass-loupe" id="glass-loupe" aria-hidden="true">
+                <div class="loupe-engraving">
+                  <span>OPTICAL VERIFICATION LENS · RFC 8032</span>
+                  <strong>SIGNATURE VALID ✓</strong>
+                  <code>SUBSTRATE: 1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e</code>
+                  <code>CLEARING:  54bd57f9db348d3c8b50f4537a1436b96434b460</code>
+                  <span>23 HANDOFF + 10 ESCROW VECTORS VERIFIED</span>
+                </div>
+              </div>
+              <div class="loupe-ring" id="loupe-ring" aria-hidden="true"></div>
+            </figure>
+
+            <!-- Clean Apple-Style Hairline Evidence Rows -->
+            <div class="dossier-list">
+              <a
+                class="dossier-item liquid-glass-light"
+                href="https://github.com/Zihuatanejo63/neuralclear/actions?query=branch%3Acodex-local-rounds-2026-10-22"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <div>
+                  <span class="di-tag">GitHub Actions · 1bb6ff5</span>
+                  <h4 data-i="d1Title">V1.3.1 Dual-Stack CI — 100% Passing</h4>
+                  <p data-i="d1Desc">183 tests (0 failures) across pure-stdlib Python, OpenSSL Ed25519, and Node.js conformance.</p>
+                </div>
+                <span class="di-arrow" aria-hidden="true">↗</span>
+              </a>
+
+              <a
+                class="dossier-item liquid-glass-light"
+                href="https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/docs/v1-conformance-and-security-audit.md"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <div>
+                  <span class="di-tag">Security Audit · V1.2–V1.3</span>
+                  <h4 data-i="d2Title">Conformance &amp; Adversarial Audit</h4>
+                  <p data-i="d2Desc">Torsion defense, did:nc rotation, pinned-IP DNS guard, I-JSON parity, and 2-phase Saga commit.</p>
+                </div>
+                <span class="di-arrow" aria-hidden="true">↗</span>
+              </a>
+
+              <a
+                class="dossier-item liquid-glass-light"
+                href="https://github.com/Zihuatanejo63/neuralclear/blob/54bd57f9db348d3c8b50f4537a1436b96434b460/docs/p0-live-stripe-run-2026-10-22.md"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <div>
+                  <span class="di-tag">Clearing Engine · 54bd57f</span>
+                  <h4 data-i="d3Title">Strict escrow-v1 Offline Verification</h4>
+                  <p data-i="d3Desc">Stripe test collection → internal escrow → hash-chained metering → signed receipt verified VALID.</p>
+                </div>
+                <span class="di-arrow" aria-hidden="true">↗</span>
+              </a>
+
+              <a
+                class="dossier-item liquid-glass-light"
+                href="https://github.com/Zihuatanejo63/neuralclear/blob/54bd57f9db348d3c8b50f4537a1436b96434b460/docs/p0-live-stripe-payout-jp-continuation-2026-10-22.md"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <div>
+                  <span class="di-tag">Cross-Currency Test</span>
+                  <h4 data-i="d4Title">Test Transfer Created (JPY 73 Net)</h4>
+                  <p data-i="d4Desc">USD 0.50 → JPY 79 gross − JPY 6 fee = JPY 73 net test Transfer; payout follows balance availability.</p>
+                </div>
+                <span class="di-arrow" aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           ACT 06 · WARM OBSIDIAN FINALE (#090A0E) — 3-MIN CONSOLE & PARTNERS
+           ================================================================= -->
+      <section class="chapter ch-finale" id="start" data-chrome-mode="dark">
+        <div class="finale-halo" aria-hidden="true"></div>
+        <div class="container">
+          <div class="finale-center">
+            <p class="eyebrow-dark" data-i="fKicker">Zero Dependencies · Ready in Three Minutes</p>
+            <h2 class="apple-h2-large dark-ink">
+              <span data-i="fTitle1">Build on the</span>
+              <span class="cool-metallic" data-i="fTitle2">quiet foundation.</span>
+            </h2>
+            <p class="section-sub dark-sub center-sub" data-i="fSub">
+              Run the complete Python or Node.js reference substrate locally without cloud keys, or start a conversation to connect a real multi-agent workflow.
+            </p>
+
+            <div class="cta-pair">
+              <a
+                class="apple-btn-primary"
+                href="https://github.com/Zihuatanejo63/neuralclear/issues/new?title=Design%20partner%20inquiry"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span data-i="fCtaPartner">Design Partner Inquiry</span> ↗
+              </a>
+              <a
+                class="apple-btn-glass liquid-glass-dark"
+                href="https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/SPEC.md"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span data-i="fCtaSpec">Read Protocol Specification</span> ↗
+              </a>
+            </div>
+          </div>
+
+          <div class="code-window liquid-glass-dark sheen-surface">
+            <div class="cw-bar">
+              <div class="cw-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="cw-tabs" id="cw-tabs" role="tablist" aria-label="Code Examples"></div>
+              <button type="button" class="cw-copy" id="cw-copy" data-i="copyBtn">Copy</button>
+            </div>
+            <pre class="cw-pre" id="cw-pre" tabindex="0"></pre>
+          </div>
+
+          <div class="honesty-footnote">
+            <p data-i="boundaryNote">
+              Architectural &amp; regulatory clarity: NeuralClear is an open inter-agent protocol and clearing-evidence prototype (MIT)—not a consumer super-app, proprietary agent OS, or licensed financial custodian. Cryptographic signatures and Merkle chains verify record integrity and authorization, not external physical truth. Internal escrow reserves credits; licensed partners provide real-world custody, KYC/AML compliance, and payouts. Never submit secrets or personal data in public GitHub issues.
+            </p>
+          </div>
+
+          <div class="signature-wordmark" aria-hidden="true">NeuralClear</div>
+
+          <footer class="apple-footer">
+            <span>© 2026 NeuralClear · Open MIT Protocol</span>
+            <div class="af-nav">
+              <a href="https://github.com/Zihuatanejo63/neuralclear" target="_blank" rel="noopener noreferrer">GitHub</a>
+              <a href="https://www.x402.org/" target="_blank" rel="noopener noreferrer">x402</a>
+              <a href="./DESIGN.md">DESIGN.md</a>
+              <a href="./llms.txt">llms.txt</a>
+              <a href="./.well-known/agent-skills">agent-skills</a>
+              <a href="./robots.txt">robots.txt</a>
+              <a href="./sitemap.xml">sitemap.xml</a>
+            </div>
+          </footer>
         </div>
       </section>
     </main>
-    <footer class="wrap">
-      <b>NeuralClear</b>
-      <p data-i="s50">
-        Open clearing protocol prototype. Built for the possibilities ahead.
-      </p>
-      <a href="./robots.txt">robots.txt</a> ·
-      <a href="./sitemap.xml">sitemap.xml</a>
-    </footer>
+
     <script src="./site.js" defer></script>
   </body>
 </html>

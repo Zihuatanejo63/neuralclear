@@ -1,23 +1,31 @@
 # NeuralClear
 
-> Open clearing-semantics engine and channel adapters for agent services.
-> Prototype, not a licensed custodian, production payment network or public API.
+> Open underlying inter-agent protocol and clearing-semantics substrate (`L1`–`L5`).
+> Reference implementation and developer preview — not a licensed custodian, money transmitter, consumer super-app, or live public payment network.
 
-Workflow: authorized internal escrow -> hash-chained metering -> net allocation
--> signed receipt. Rail-agnostic design does not imply every adapter is implemented.
+NeuralClear provides the narrow waist for heterogeneous agents to discover capabilities progressively, share bounded cryptographic context without point-to-point bloat, collaborate over persistent full-duplex sessions with mid-flight steering and two-phase side-effect safety, and optionally net multi-task work into independently verifiable Ed25519 receipts.
 
-## Implementation and discovery
-- [Main specification](https://github.com/Zihuatanejo63/neuralclear/blob/main/SPEC.md)
-- [Main protocol documents](https://github.com/Zihuatanejo63/neuralclear/tree/main/docs)
+## Architecture (`L1`–`L5` Independent Layers)
+- **L1 Connectivity & Narrow Waist**: Canonical `CausalEnvelope` (`NeuralClear/causal-envelope/v1`) with dual `JSON-UTF8` and zero-Base64 binary `NCBF-v1` wire framing, `auth/v2` `Timestamp+Nonce` HTTP/1.1 Keep-Alive, pinned-IP DNS-rebinding/SSRF guard, A2A Agent Cards, and MCP JSON-RPC 2.0 stdio bridge.
+- **L2 Context & Progressive Schema**: 3-Tier Progressive Capability Disclosure (`Tier 0` `< 400 B` summary, `Tier 1` domain matches, `Tier 2` `ETag/304` signed schemas — `-99.55%` schema prompt bytes) + crash-durable `SharedContextVault` (`nc-grant:v1`, `-94.35%` wire bytes, `0` private leaks).
+- **L3 Collaboration**: Bilateral handoff state machine, `ResumableSessionStore`, persistent Keep-Alive SSE (`Last-Event-ID`) `AgentSession` with mid-flight non-destructive `steer`, and `SagaCoordinator` reverse compensation.
+- **L4 Trust & Authority**: OpenSSL-accelerated Ed25519 (`8.56x` speedup) with 8-point torsion rejection and zero-dependency Python/Node.js parity, self-certifying `did:nc:ed25519` dual-signed key rotation, `TaintedValue` (`peer_untrusted_data`) isolation, and two-phase `EffectCommitToken`.
+- **L5 Commerce (Optional)**: Deterministic `AcceptanceSpec` pre-metering gates, `StrictEscrowLedger`, hash-chained multi-task session netting, `k-of-n` dispute resolution, and rail-agnostic settlement adapters.
+
+## Implementation, Benchmarks & Verification
+- [Repository](https://github.com/Zihuatanejo63/neuralclear)
+- [V1.3.1 Hardened Protocol Branch (`1bb6ff5`, 183 tests / 0 failures)](https://github.com/Zihuatanejo63/neuralclear/tree/codex-local-rounds-2026-10-22)
+- [Architecture Overview (`L1`–`L5`)](https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/ARCHITECTURE.md)
+- [Protocol Specification (`SPEC.md`)](https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/SPEC.md)
+- [Four-Way Collaboration Benchmark Report](https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/docs/benchmark-four-way-substrate.md)
+- [V1 Conformance & Security Audit](https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/docs/v1-conformance-and-security-audit.md)
+- [GitHub Actions CI Matrix (`codex-local-rounds-2026-10-22`)](https://github.com/Zihuatanejo63/neuralclear/actions?query=branch%3Acodex-local-rounds-2026-10-22)
 - [Machine-readable project skills](https://www.neuralclear.org/.well-known/agent-skills)
-- [Strict escrow audit, separate unmerged protocol commit](https://github.com/Zihuatanejo63/neuralclear/blob/54bd57f9db348d3c8b50f4537a1436b96434b460/docs/protocol-gap-audit.md)
 
-## Evidence as of 2026-10-22
-Test-mode collection, internal clearing and signed receipt independently verified
-VALID. JPY 73 test Transfer created from the original charge. Payout rejected for
-pending funds; available_on 2026-10-29 08:00 UTC+8 is not completed bank payment.
-- [Stripe test report](https://github.com/Zihuatanejo63/neuralclear/blob/54bd57f9db348d3c8b50f4537a1436b96434b460/docs/p0-live-stripe-payout-jp-continuation-2026-10-22.md)
+## Clearing & Stripe Test-Mode Evidence (`54bd57f`)
+- [Strict escrow gap audit (`54bd57f`)](https://github.com/Zihuatanejo63/neuralclear/blob/54bd57f9db348d3c8b50f4537a1436b96434b460/docs/protocol-gap-audit.md)
+- [Stripe test-mode collection & VALID receipt report](https://github.com/Zihuatanejo63/neuralclear/blob/54bd57f9db348d3c8b50f4537a1436b96434b460/docs/p0-live-stripe-run-2026-10-22.md)
+- [Stripe test Transfer (`JPY 73` net) continuation report](https://github.com/Zihuatanejo63/neuralclear/blob/54bd57f9db348d3c8b50f4537a1436b96434b460/docs/p0-live-stripe-payout-jp-continuation-2026-10-22.md)
 
-No claim of production custody, KYC/AML, real customer volume, implemented TEE/ZK,
-or distributed ledger durability. Signatures/Merkle prove integrity, not truth.
-Design-partner inquiries use GitHub issues; never submit secrets or personal data.
+## Explicit Boundaries
+No claim of production money custody, KYC/AML licensing, live customer transaction volume, implemented TEE/ZK proof verification, or distributed consensus durability. Cryptographic signatures and Merkle chains prove record integrity and authorization, not external real-world truth. Internal escrow reserves credits; licensed partners provide real-world custody and compliance. Design-partner inquiries use public GitHub issues — never submit secrets, keys, or personal data.

@@ -5,11 +5,35 @@
   "homepage": "https://www.neuralclear.org/",
   "languages": ["en", "zh-CN"],
   "status": "prototype",
+  "latest_protocol_commit": "1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e",
   "public_execution_endpoint": null,
   "skills": [
-    {"id": "inspect-protocol", "url": "https://github.com/Zihuatanejo63/neuralclear/blob/main/SPEC.md"},
-    {"id": "inspect-escrow-evidence", "url": "https://github.com/Zihuatanejo63/neuralclear/blob/54bd57f9db348d3c8b50f4537a1436b96434b460/docs/protocol-gap-audit.md"}
+    {
+      "id": "inspect-architecture",
+      "url": "https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/ARCHITECTURE.md"
+    },
+    {
+      "id": "inspect-protocol-spec",
+      "url": "https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/SPEC.md"
+    },
+    {
+      "id": "inspect-four-way-benchmark",
+      "url": "https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/docs/benchmark-four-way-substrate.md"
+    },
+    {
+      "id": "inspect-security-audit",
+      "url": "https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/docs/v1-conformance-and-security-audit.md"
+    },
+    {
+      "id": "inspect-escrow-evidence",
+      "url": "https://github.com/Zihuatanejo63/neuralclear/blob/54bd57f9db348d3c8b50f4537a1436b96434b460/docs/protocol-gap-audit.md"
+    }
   ],
-  "limitations": ["Not an executable agent manifest standard", "No public payment endpoint", "No legal custody or compliance implementation", "Test-mode payout not complete"],
-  "as_of": "2026-10-22"
+  "limitations": [
+    "Reference protocol and SDK substrate, not a consumer super-app or agent OS",
+    "No public payment or execution endpoint hosted on this domain",
+    "No legal money custody or KYC/AML compliance implementation",
+    "Stripe settlement evidence is from test mode"
+  ],
+  "as_of": "2026-12-23"
 }

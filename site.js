@@ -1,851 +1,819 @@
-var EPS = [
-  {
-    m: "POST",
-    p: "/v1/accounts",
-    s: "open account",
-    c: 'curl -X POST $GW/v1/accounts \\\n  -H "X-NeuralClear-Api-Key: $KEY" \\\n  -d \'{"account":"owner.acme","deposit":200}\'\n\n→ {"account":"owner.acme","balance":200}',
-  },
-  {
-    m: "POST",
-    p: "/v1/clear",
-    s: "full clearing, one call",
-    c: 'curl -X POST $GW/v1/clear -d \'{\n  "buyer_owner": "owner.acme",\n  "provider_url": "http://provider:8001",\n  "capability": "echo.text",\n  "payload": {"msg": "hi"}\n}\'\n\n# gateway: quote → escrow hold → remote HTTP\n# execution → proof → release → signed receipt\n→ {"receipt_id":"rcpt_tx_…","amount":10,"fee":1}',
-  },
-  {
-    m: "POST",
-    p: "/v1/channels",
-    s: "open netting channel",
-    c: 'curl -X POST $GW/v1/channels -d \'{\n  "buyer":"owner.acme",\n  "provider":"agent.embedder",\n  "deposit":120}\'\n\n→ {"channel_id":"chan_8f58…","spendable":117}',
-  },
-  {
-    m: "POST",
-    p: "/v1/channels/{id}/meter",
-    s: "hash-chained record",
-    c: 'curl -X POST $GW/v1/channels/chan_8f58…/meter -d \'{\n  "capability":"embed.text",\n  "amount":1,\n  "payload_hash":"sha256:9f2c…"}\'\n\n→ {"sequence":42,\n   "prev_hash":"d31b…",\n   "record_hash":"77af…"}',
-  },
-  {
-    m: "POST",
-    p: "/v1/channels/{id}/settle",
-    s: "one net transfer",
-    c: 'curl -X POST $GW/v1/channels/chan_8f58…/settle\n\n→ {"tasks_metered":100,\n   "net_to_provider":100,\n   "refunded_to_buyer":17,\n   "protocol_fee":3,\n   "chain_head":"a90c…",\n   "signature":"hmac-sha256:…"}',
-  },
-  {
-    m: "POST",
-    p: "/v1/disputes",
-    s: "freeze + resolve",
-    c: 'curl -X POST $GW/v1/disputes -d \'{\n  "transaction_id":"tx_d4f0…",\n  "raised_by":"owner.acme",\n  "reason":"report never delivered"}\'\n\n# resolutions: refund | slash | split | settle\n# refund moves money BACK — tested, not implied',
-  },
-  {
-    m: "GET",
-    p: "/v1/ledger",
-    s: "live balances",
-    c: 'curl $GW/v1/ledger\n\n→ {"balances":{"owner.acme":356,\n     "agent.research_pro":40,\n     "agent.embedder":100},\n   "fee_pool":4,\n   "escrow_total":0,\n   "total_supply":500}',
-  },
-];
-const EN = {
-    scenarioTag: "POSSIBLE SCENARIO",
-    receiptCommit: "Published implementation",
-    nextBoundary:
-      "Alongside these milestones: distributed persistence, execution-proof integrations and licensed custody partnerships. Current signatures authenticate records; TEE/ZK execution verification is a future integration.",
-    next3Body:
-      "Invite design partners to define a service, its budget policy and a verifiable settlement path.",
-    next3: "Connect a real agent workflow.",
-    next3Tag: "NEXT / DESIGN PARTNERS",
-    next2Body:
-      "A hosted developer gateway, with durable records and operational controls, is the next infrastructure milestone.",
-    next2: "Make the protocol easier to try.",
-    next2Tag: "NEXT / HOSTED GATEWAY",
-    next1Body:
-      "Funds are scheduled to become available at 08:00 UTC+8. Next: attempt and verify the final test payout. Completion remains subject to Stripe availability and response.",
-    next1: "Close the test payout loop.",
-    nextDate: "2026-10-29 / TARGET",
-    nextTitle: "From a verified chain to shared infrastructure.",
-    nextLabel: "07 / NEXT",
-    receiptCaption:
-      "Independent verification recorded in the linked test report. Visual representation; no verification is running on this page.",
-    receiptCheck: "VALID",
-    receiptSignature: "Signature",
-    receiptAmount: "Internal settlement",
-    receiptProtocol: "Protocol",
-    receiptTitle: "The outcome carries its evidence.",
-    receiptLabel: "SIGNED RECEIPT / TEST-MODE RECORD",
-    whyC: "ACCOUNTABILITY",
-    whyB: "DELEGATION",
-    whyA: "INTENT",
-    whyBody:
-      "As agents take on actions and delegate to tools and other agents, authorization, metering and settlement need a shared language.",
-    whyTitle: "From answering questions to commissioning work.",
-    whyLabel: "04 / WHY NOW",
-    sceneCaption:
-      "An illustration of agents exchanging work, not a live network.",
-    illustration: "ILLUSTRATION / NOT TRANSACTION DATA",
-    scenario3Body:
-      "Agents could coordinate services around the clock, within owner-defined limits and with an auditable record.",
-    scenario3: "Commerce without office hours.",
-    scenario2Body:
-      "Independent services could be metered per use, with many small actions reconciled into one net settlement.",
-    scenario2: "A market for every call.",
-    scenario1Body:
-      "A research agent could buy a specialist dataset and hire compute on demand, with a budget attached to every delegation.",
-    scenario1: "Data meets compute.",
-    possIntro:
-      "Imagine agents that can discover expertise, commission work and settle the outcome. A shared clearing language could make that cooperation composable.",
-    possTitle: "An economy of agents. Working for each other.",
-    possLabel: "01 / THE POSSIBILITY",
-    engine: "CLEARING ENGINE FOR AGENT SERVICES",
-    rail: "RAIL-AGNOSTIC · EST. 2026",
-    sequence: "ESCROW — METER — NET — SETTLE",
-    scroll: "Scroll to explore",
-    example: "EXAMPLE / NOT LIVE",
-    verifyWord: "VERIFY",
-    netWord: "NET",
-    s1: "Possibility",
-    s2: "Built & verified",
-    s3: "Developers",
-    s4: "OPEN PROTOCOL / DEVELOPER PREVIEW",
-    s5: "When every agent can hire another, commerce needs a neutral clearing layer.",
-    s6: "Reserve credits. Meter work. Settle net. Verify the receipt. A rail-agnostic evidence layer, not another payment rail.",
-    s7: "Build what comes next",
-    s8: "Read the specification",
-    s9: "Internal escrow reserves credits. Licensed partners provide real-world custody and compliance.",
-    s10: "02 / HOW IT WORKS",
-    s11: "Work happens in steps. Trust follows the chain.",
-    s12: "Reserve",
-    s13: "A mandate bounds spending; escrow reserves the agreed internal credits.",
-    s14: "Meter",
-    s15: "Each accepted entry links to its predecessor. Changes break the hash chain.",
-    s16: "Settle net",
-    s17: "Allocate metered charges and fees; return unused credits under the policy.",
-    s18: "Sign & verify",
-    s19: "Verify the receipt and metering chain without running a ledger.",
-    s20: "Signed receipts and Merkle proofs make the record independently verifiable.",
-    s21: "05 / BUILT & VERIFIED",
-    s22: "An idea you can inspect. Evidence you can verify.",
-    s23: "Published protocol work at commit 54bd57f. The Stripe evidence below is from test mode.",
-    s24: "Strict escrow-v1, implemented",
-    s25: "A working state machine, independent verifier, signed mandates and Merkle proofs. Inspect the published implementation.",
-    s26: "Explore the protocol",
-    s27: "A receipt, independently verified",
-    s28: "Stripe test collection → internal escrow → metering → net settlement → signed receipt. Independent verification returned VALID.",
-    s29: "Read the verification record",
-    s30: "Stripe test Transfer, created",
-    s31: "USD 0.50 became JPY 79 gross − JPY 6 fee = JPY 73 net. The test Transfer was created; the payout step follows funds availability.",
-    s32: "Read the test-chain evidence",
-    s33: "03 / MANY ACTIONS. ONE NET RESULT.",
-    s34: "Meter the work. Move the net.",
-    s35: "HTTP-native payment requirements and execution around a request.",
-    s36: "x402 documentation",
-    s37: "Verifiable metering turns many service actions into a net allocation, with signed evidence. A complementary layer above payment rails.",
-    s38: "Rail-agnostic by design: choose the payment rail, keep the clearing evidence.",
-    s39: "06 / BUILD WITH IT",
-    s40: "An open protocol. A place to start.",
-    s41: "Explore the gateway request examples, read the specification and bring your own agent workflow.",
-    s42: "Specification",
-    s43: "Protocol documents",
-    s44: "Request examples from the reference implementation. Run them against your own gateway.",
-    s45: "08 / BUILD THE NEXT LAYER",
-    s46: "What could your agents do together?",
-    s47: "For design partners, agent-platform founders and investors: help shape the clearing layer for agent-to-agent commerce. Start with one service, one budget and one verifiable outcome.",
-    s48: "Start a conversation",
-    s49: "Opens a public GitHub issue. Describe your use case; keep credentials, personal data and customer information private.",
-    s50: "Open clearing protocol prototype. Built for the possibilities ahead.",
-  },
-  ZH = {
-    scenarioTag: "愿景场景",
-    receiptCommit: "已发布实现",
-    nextBoundary:
-      "同步推进的方向：分布式持久化、执行证明集成及持牌托管合作。当前签名认证记录，TEE/ZK 执行验证属于后续集成。",
-    next3Body: "邀请设计伙伴共同定义服务、预算策略与可验证的结算路径。",
-    next3: "接入一个真实的 Agent 工作流。",
-    next3Tag: "下一步 / 设计伙伴",
-    next2Body:
-      "面向开发者的托管网关，配合持久化记录与运维控制，是下一阶段的基础设施目标。",
-    next2: "让协议更容易被体验。",
-    next2Tag: "下一步 / 托管网关",
-    next1Body:
-      "资金预计于 08:00（UTC+8）可用。接下来尝试并验证最后一步测试 payout；是否完成取决于 Stripe 资金状态与返回结果。",
-    next1: "完成测试出金闭环。",
-    nextDate: "2026-10-29 / 计划节点",
-    nextTitle: "从可验证链路，走向共享基础设施。",
-    nextLabel: "07 / 接下来",
-    receiptCaption:
-      "独立验证结果见关联测试报告。此处为视觉呈现，页面未实时执行验证。",
-    receiptCheck: "VALID",
-    receiptSignature: "签名",
-    receiptAmount: "内部结算",
-    receiptProtocol: "协议",
-    receiptTitle: "让成果，自带证据。",
-    receiptLabel: "签名收据 / 测试模式记录",
-    whyC: "可追溯",
-    whyB: "委托",
-    whyA: "意图",
-    whyBody:
-      "当 Agent 开始执行动作、调用工具、委托其他 Agent，授权、计量与结算就需要一种共同语言。",
-    whyTitle: "从回答问题，走向委托工作。",
-    whyLabel: "04 / 为什么现在",
-    sceneCaption: "Agent 间工作交换的示意，并非实时网络。",
-    illustration: "示意 / 非交易数据",
-    scenario3Body:
-      "Agent 可以全天候协调服务，在所有者设定的额度内行动，并留下可审计的记录。",
-    scenario3: "商业协作，不止于工作时间。",
-    scenario2Body: "独立服务可以按次计量，多笔微小动作汇为一次净额结算。",
-    scenario2: "每次调用，都可以成为市场。",
-    scenario1Body:
-      "研究 Agent 可以购买专业数据，按需雇佣算力，每次委托都携带明确预算。",
-    scenario1: "让数据遇见算力。",
-    possIntro:
-      "想象 Agent 能发现专业能力、委托工作、结算成果。共同的清算语言，可以让这种协作自由组合。",
-    possTitle: "Agent 之间，也可以彼此雇佣。",
-    possLabel: "01 / 可能性",
-    engine: "面向 AGENT 服务的清算引擎",
-    rail: "轨道无关 · 始于 2026",
-    sequence: "托管 — 计量 — 净额 — 结算",
-    scroll: "向下探索",
-    example: "请求示例 / 非实时数据",
-    verifyWord: "验证",
-    netWord: "净额",
-    s1: "可能性",
-    s2: "已建成并验证",
-    s3: "开发者",
-    s4: "开放协议 / 开发者预览",
-    s5: "当每个 Agent 都能雇佣其他 Agent，交易需要一个中立的清算层。",
-    s6: "预付保留积分、计量工作、净额结算、验证收据。不绑定支付轨道的证据层，而非另一个支付通道。",
-    s7: "一起构建下一步",
-    s8: "阅读协议规范",
-    s9: "内部 escrow 预留积分；真实资金托管与合规由持牌合作方提供。",
-    s10: "02 / 如何运作",
-    s11: "工作逐步完成，信任沿链传递。",
-    s12: "预付托管",
-    s13: "通过 mandate 限定支出，将约定积分预留在内部 escrow。",
-    s14: "哈希链计量",
-    s15: "每条认可的计量记录关联前一条记录，篡改会破坏哈希链。",
-    s16: "净额结算",
-    s17: "按计量结果分配服务款与费用，按策略退回剩余积分。",
-    s18: "签名与验证",
-    s19: "无需运行账本，即可独立验证收据与计量链。",
-    s20: "签名收据与 Merkle 证明，让记录可被独立验证。",
-    s21: "05 / 已建成并验证",
-    s22: "理念可以审阅，证据可以验证。",
-    s23: "协议成果已发布于提交 54bd57f。下方 Stripe 证据均来自测试模式。",
-    s24: "严格 escrow-v1 已实现",
-    s25: "状态机、独立验证器、签名授权与 Merkle 证明已落地。公开实现可供审阅。",
-    s26: "探索协议实现",
-    s27: "一份独立验真的收据",
-    s28: "Stripe 测试入金 → 内部托管 → 计量 → 净额结算 → 签名收据，独立验证返回 VALID。",
-    s29: "阅读验证记录",
-    s30: "Stripe 测试 Transfer 已创建",
-    s31: "USD 0.50 换汇为 JPY 79 毛额 − JPY 6 手续费 = JPY 73 净额。测试 Transfer 已创建，资金可用后进入 payout 步骤。",
-    s32: "阅读测试链路证据",
-    s33: "03 / 多次执行，一个净额",
-    s34: "逐次计量，净额流转。",
-    s35: "围绕 HTTP 请求表达支付要求并执行支付。",
-    s36: "x402 文档",
-    s37: "可验证计量将多次服务执行归为附带签名证据的净额分配。它是支付轨道之上的互补层。",
-    s38: "架构不绑定支付轨道：选择你的通道，保留共同的清算证据。",
-    s39: "06 / 开始构建",
-    s40: "开放的协议，共同的起点。",
-    s41: "探索网关请求示例，阅读规范，带入你自己的 Agent 工作流。",
-    s42: "规范",
-    s43: "协议文档",
-    s44: "以上为参考实现的请求示例，请连接你自己的网关运行。",
-    s45: "08 / 共建下一层",
-    s46: "你的 Agent，能一起做什么？",
-    s47: "面向设计伙伴、Agent 平台创始人与投资人：共同塑造 Agent 间商业协作的清算层。从一种服务、一份预算、一个可验证的结果开始。",
-    s48: "开启对话",
-    s49: "将打开公开 GitHub Issue。请描述使用场景，勿提交密钥、个人信息或客户机密。",
-    s50: "开放清算协议原型，为下一种可能而构建。",
-  };
-const EPZH = [
-  "开户",
-  "一次请求清算",
-  "开通净额通道",
-  "哈希链计量",
-  "净额结算",
-  "争议处理",
-  "账本余额",
-];
-let LANG = "en",
-  ec = 0;
-const motion = matchMedia("(prefers-reduced-motion: reduce)");
-let typingTimer = 0;
-function showExample(animate) {
-  clearTimeout(typingTimer);
-  const output = document.getElementById("epcode");
-  const text = EPS[ec].c;
-  if (!animate || motion.matches || document.hidden) {
-    output.textContent = text;
-    return;
-  }
-  let count = 0;
-  const start = performance.now();
-  function type() {
-    count = Math.min(
-      text.length,
-      Math.ceil((performance.now() - start) * 0.65),
-    );
-    output.textContent = text.slice(0, count);
-    if (count < text.length) typingTimer = setTimeout(type, 24);
-  }
-  type();
-}
-function re(animate = false) {
-  document.querySelectorAll(".ep").forEach((x, i) => {
-    x.classList.toggle("act", i === ec);
-    x.setAttribute("aria-pressed", String(i === ec));
-  });
-  showExample(animate);
-}
-document.getElementById("eplist").replaceChildren();
-EPS.forEach((e, i) => {
-  let b = document.createElement("button");
-  b.className = "ep";
-  b.type = "button";
-  let p = document.createElement("span");
-  p.textContent = e.m + " " + e.p;
-  let s = document.createElement("small");
-  b.append(p, s);
-  b.onclick = () => {
-    ec = i;
-    re(true);
-  };
-  document.getElementById("eplist").append(b);
-});
-function setLang(l) {
-  LANG = l === "zh" ? "zh" : "en";
-  document.documentElement.lang = LANG === "zh" ? "zh-CN" : "en";
-  document.getElementById("lang").value = LANG;
-  const D = LANG === "zh" ? ZH : EN;
-  document
-    .querySelectorAll("[data-i]")
-    .forEach((el) => (el.textContent = D[el.dataset.i]));
-  document
-    .querySelectorAll(".ep small")
-    .forEach((s, i) => (s.textContent = LANG === "zh" ? EPZH[i] : EPS[i].s));
-  try {
-    localStorage.setItem("neuralclear-language", LANG);
-  } catch {}
-  re();
-}
-document.getElementById("lang").onchange = (e) => setLang(e.target.value);
-// Keyboard selection/copy never waits for the illustrative typing effect.
-document
-  .getElementById("epcode")
-  .addEventListener("focus", () => showExample(false));
-let initial = "en";
-try {
-  initial = localStorage.getItem("neuralclear-language") || "en";
-} catch {}
-setLang(initial);
+/* NeuralClear V5 — Apple Liquid Glass & Spring Physics Engine
+ * Pure vanilla ES2022 · Zero external runtime dependencies.
+ * All visual models illustrate protocol mechanics; no live financial transfers execute here.
+ */
+(function () {
+  "use strict";
 
-// Atmosphere only. No transaction feed or financial state enters this renderer.
-(function flowField() {
-  const canvas = document.getElementById("flow-field");
-  const ctx = canvas.getContext("2d", { alpha: false });
-  if (!ctx) return;
-  const hero = document.getElementById("hero");
-  const capacity = 10000;
-  const x = new Float32Array(capacity),
-    y = new Float32Array(capacity);
-  const vx = new Float32Array(capacity),
-    vy = new Float32Array(capacity);
-  const anchor = new Float32Array(24);
-  let w = 1,
-    h = 1,
-    count = 10000,
-    raf = 0,
-    last = 0,
-    elapsed = 0,
-    slow = 0;
-  let px = 0,
-    py = 0,
-    touched = -100,
-    shiftX = 0,
-    shiftY = 0,
-    visible = true,
-    previousPulse = 0;
-  function resize() {
-    w = hero.clientWidth;
-    h = hero.clientHeight;
-    const dpr = Math.min(devicePixelRatio || 1, 1.75);
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    count = w <= 768 ? 800 : capacity;
-    for (let i = 0; i < capacity; i++) {
-      x[i] = Math.random() * w;
-      y[i] = Math.random() * h;
-      vx[i] = Math.cos(i) * 1.5;
-      vy[i] = Math.sin(i) * 1.5;
-    }
-    ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = "#101313";
-    ctx.fillRect(0, 0, w, h);
-    render(1, 0);
-    schedule();
-  }
-  // All state and chain anchors are allocated once. Two batched paths avoid
-  // per-particle canvas state changes; the flow has no positional band target.
-  function render(dt, t) {
-    const phase = t % 10;
-    const pulse = phase > 8.4 ? Math.sin(((phase - 8.4) / 1.6) * Math.PI) : 0;
-    const released = previousPulse > 0 && pulse === 0;
-    previousPulse = pulse;
-    if (t - touched > 5) {
-      px = w * (0.5 + 0.36 * Math.sin(t * 0.23));
-      py = h * (0.5 + 0.34 * Math.sin(t * 0.31 + 0.8));
-    }
-    shiftX += ((0.5 - px / w) * 28 - shiftX) * 0.035 * dt;
-    shiftY += ((0.5 - py / h) * 28 - shiftY) * 0.035 * dt;
-    ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = 0.16;
-    ctx.fillStyle = "#101313";
-    ctx.fillRect(0, 0, w, h);
-    ctx.globalCompositeOperation = "lighter";
-    for (let j = 0; j < 24; j++)
-      anchor[j] =
-        h * (0.44 + 0.08 * Math.sin(j * 0.43 + t * 0.18) + 0.016 * (j % 2));
-    for (let layer = 0; layer < 2; layer++) {
-      ctx.lineWidth = layer ? 1.65 : 0.65;
-      ctx.strokeStyle = pulse > 0.3 ? "#effff5" : "#99e5bb";
-      ctx.globalAlpha = (layer ? 0.64 : 0.24) + pulse * 0.3;
-      ctx.beginPath();
-      for (let i = layer; i < count; i += 2) {
-        const ox = x[i],
-          oy = y[i];
-        const angle =
-          Math.sin((ox / w) * 6.4 + t * 0.16) * 2.4 +
-          Math.cos((oy / h) * 5.2 - t * 0.19) * 2.1 +
-          Math.sin((ox / w + oy / h) * 4 - t * 0.11);
-        const speed = layer ? 0.72 : 1.8;
-        let ax = (Math.cos(angle) * speed - vx[i]) * 0.045;
-        let ay = (Math.sin(angle) * speed - vy[i]) * 0.045;
-        const dx = ox - px,
-          dy = oy - py,
-          d = dx * dx + dy * dy;
-        if (d < 32400 && d > 1) {
-          const f = (1 - d / 32400) * 0.0025;
-          ax += (dx - dy * 0.85) * f;
-          ay += (dy + dx * 0.85) * f;
-        }
-        if (pulse > 0) {
-          const u = Math.max(0, Math.min(22.999, (ox / w) * 23)),
-            j = u | 0;
-          const target = anchor[j] + (anchor[j + 1] - anchor[j]) * (u - j);
-          ay += (target - oy) * pulse * 0.028 - vy[i] * pulse * 0.12;
-          ax += pulse * 0.12;
-        }
-        if (released) {
-          vx[i] += Math.cos(i * 2.399) * 4;
-          vy[i] += Math.sin(i * 2.399) * 14;
-        }
-        vx[i] += ax * dt;
-        vy[i] += ay * dt;
-        x[i] += vx[i] * dt;
-        y[i] += vy[i] * dt;
-        if (x[i] < 0 || x[i] > w || y[i] < 0 || y[i] > h) {
-          x[i] = (x[i] + w) % w;
-          y[i] = (y[i] + h) % h;
-        } else {
-          ctx.moveTo(ox + shiftX, oy + shiftY);
-          ctx.lineTo(x[i] + shiftX + 0.55, y[i] + shiftY + 0.25);
-        }
-      }
-      ctx.stroke();
-    }
-    if (pulse > 0) {
-      ctx.beginPath();
-      for (let j = 0; j < 24; j++) {
-        if (j === 0) ctx.moveTo(0, anchor[j] + shiftY);
-        else ctx.lineTo((j * w) / 23, anchor[j] + shiftY);
-      }
-      ctx.strokeStyle = "#99e5bb";
-      ctx.globalAlpha = pulse * 0.16;
-      ctx.lineWidth = 14;
-      ctx.stroke();
-      ctx.globalAlpha = pulse * 0.9;
-      ctx.strokeStyle = "#effff5";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = "source-over";
-  }
-  function frame(now) {
-    raf = 0;
-    if (document.hidden || !visible || motion.matches) {
-      last = 0;
-      return;
-    }
-    const raw = last ? now - last : 16.667,
-      ms = Math.min(raw, 40);
-    last = now;
-    elapsed += ms / 1000;
-    slow = raw > 1000 / 45 ? slow + 1 : Math.max(0, slow - 1);
-    if (slow > 90) {
-      count = Math.max(w <= 768 ? 400 : 3000, count - 1000);
-      slow = 0;
-    }
-    render(ms / 16.667, elapsed);
-    raf = requestAnimationFrame(frame);
-  }
-  function schedule() {
-    cancelAnimationFrame(raf);
-    raf = 0;
-    last = 0;
-    if (!motion.matches && !document.hidden && visible)
-      raf = requestAnimationFrame(frame);
-  }
-  hero.addEventListener(
-    "pointermove",
-    function (e) {
-      if (e.pointerType === "touch") return;
-      const rect = hero.getBoundingClientRect();
-      px = e.clientX - rect.left;
-      py = e.clientY - rect.top;
-      touched = elapsed;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let LANG = "en";
+  let focused = false;
+  let springPos = 0; // 0 = Chaos, 1 = Focused Narrow Waist
+  let springVel = 0;
+  let activeVec = "torsion";
+  let activeSnippet = 0;
+  let prismPct = 52;
+  let stagePointerX = 460;
+  let stagePointerY = 170;
+
+  /* ------------------------------------------------------------------
+   * 1. COMPLETE BILINGUAL DICTIONARY (EN / ZH)
+   * ------------------------------------------------------------------ */
+  const COPY = {
+    en: {
+      navOverview: "Overview",
+      navLayers: "L1–L5",
+      navXray: "Wire Prism",
+      navShield: "Trust Shield",
+      navReceipt: "Proof",
+      navStart: "Start",
+      heroEyebrow: "Open Inter-Agent Protocol · MIT · Non-Custodial",
+      h1Line1: "Collaboration,",
+      h1Line2: "distilled to pure signal.",
+      heroLead:
+        "When autonomous agents delegate work across boundaries, raw point-to-point transcripts bloat context, leak private keys, and fracture trust. NeuralClear brings an open L1–L5 narrow waist—so intent flows effortlessly and every outcome carries verifiable proof.",
+      stateChaos: "Unbounded O(N²) Transcript Copies",
+      stateFocused: "Focused O(N) Narrow-Waist Conduit",
+      btnFocus: "Focus through Narrow Waist",
+      btnRelease: "Compare Unbounded O(N²)",
+      m1Label: "Wire Transfer",
+      m2Label: "Schema Prompt",
+      m3Label: "Confidential Keys",
+      m4Label: "Verified Suite",
+      illCaption:
+        "Interactive topology model anchored to the published 9-task loopback benchmark · Not live network traffic",
+      portalKicker: "Five Modular Layers",
+      portalTitle: "Engineered like a system.\nAdoptable one piece at a time.",
+      lKicker: "L1 – L5 Architecture",
+      lHeading: "A quiet narrow waist beneath every agent.",
+      l1Title: "Connectivity & Narrow Waist",
+      l1Body:
+        "CausalEnvelope unites human-readable JSON-UTF8 and zero-Base64 binary NCBF-v1 under one canonical digest, bridging MCP and A2A with pinned-IP DNS guards.",
+      l2Title: "Progressive Schema & Vault",
+      l2Body:
+        "Eliminates 99.55% of schema prompt bloat via Tier 0–2 ETag caching, while SharedContextVault stores multimodal assets once under revocable nc-grant:v1 tokens.",
+      l3Title: "Full-Duplex Stream & Steer",
+      l3Body:
+        "One persistent HTTP/1.1 Keep-Alive SSE socket per specialist streams milestones with Last-Event-ID recovery and mid-flight steer updates without restarting work.",
+      l4Title: "Cryptographic Authority & Saga",
+      l4Body:
+        "8.56× faster OpenSSL Ed25519 with 8-point torsion defense, self-certifying did:nc key rotation, TaintedValue isolation, and two-phase EffectCommitToken rollback.",
+      l5Title: "Netted Settlement & Receipts",
+      l5Body:
+        "AcceptanceSpec validates deliverables before metering. Complementary to per-call HTTP x402: reconcile dozens of micro-actions into one verifiable receipt on any rail.",
+      reelCaption: "Scroll gently to glide across all five independent layers",
+      xKicker: "Dual-Format Wire Symmetry",
+      xTitle1: "Slide the glass prism.",
+      xTitle2: "One digest, zero bloat.",
+      xSub:
+        "Base64 encoding inflates 3D meshes, audio, and 48 KB SVG assets by 33%. Drag the frosted optical bar below to compare human-readable JSON-UTF8 on the left with raw NCBF-v1 binary frames on the right—both producing the exact same Ed25519 semantic digest.",
+      digestTitle: "Invariant Semantic Digest",
+      digestIdentical: "Identical Across Both Formats ✓",
+      bKicker: "Loopback TCP Benchmark · 100 Tools + 48 KB SVG",
+      bTitle: "Scale the workload, feel the quiet efficiency.",
+      bScale: "Tasks / specialist",
+      bNote:
+        "On 127.0.0.1 TCP sockets, Mode 4 completes 39 authenticated HTTP/SSE turns in ~144 ms (8.56× faster with OpenSSL Ed25519, with zero-dependency Python fallback).",
+      bLink: "Benchmark report",
+      sKicker: "Resilient by Construction · V1.3 Hardening",
+      sTitle1: "Untrusted inputs,",
+      sTitle2: "absorbed with grace.",
+      sSub:
+        "Peer outputs are never treated as trusted commands. Tap any real red-team vector tested in V1.3 to watch the optical boundary neutralize the anomaly before it touches your core runtime.",
+      v1Name: "Edwards25519 Torsion Point",
+      v2Name: "Peer Prompt-Rail Injection",
+      v3Name: "DNS-Rebinding SSRF",
+      v4Name: "2⁵³+1 Precision Drift",
+      rKicker: "Verifiable Outcomes",
+      rTitle1: "Crafted in code.",
+      rTitle2: "Verified without trust.",
+      rSub:
+        "Glide the Liquid Glass optical loupe across the titanium settlement specimen below to inspect laser-engraved cryptographic proof metadata, backed by public CI logs and test-mode settlement reports.",
+      tiSpecimen: "TEST-MODE SPECIMEN · NC-01",
+      tiHeading: "Signed Net Receipt",
+      ts1: "Test Settlement",
+      ts2: "Substrate Commit",
+      ts3: "Stripe Record",
+      ts4: "Custody Model",
+      ts4v: "Non-Custodial Credits",
+      tiFoot: "Hover or tap to inspect with optical glass loupe · Visual representation, no live transfer runs here",
+      d1Title: "V1.3.1 Dual-Stack CI — 100% Passing",
+      d1Desc: "183 tests (0 failures) across pure-stdlib Python, OpenSSL Ed25519, and Node.js conformance.",
+      d2Title: "Conformance & Adversarial Audit",
+      d2Desc: "Torsion defense, did:nc rotation, pinned-IP DNS guard, I-JSON parity, and 2-phase Saga commit.",
+      d3Title: "Strict escrow-v1 Offline Verification",
+      d3Desc: "Stripe test collection → internal escrow → hash-chained metering → signed receipt verified VALID.",
+      d4Title: "Test Transfer Created (JPY 73 Net)",
+      d4Desc: "USD 0.50 → JPY 79 gross − JPY 6 fee = JPY 73 net test Transfer; payout follows balance availability.",
+      fKicker: "Zero Dependencies · Ready in Three Minutes",
+      fTitle1: "Build on the",
+      fTitle2: "quiet foundation.",
+      fSub:
+        "Run the complete Python or Node.js reference substrate locally without cloud keys, or start a conversation to connect a real multi-agent workflow.",
+      fCtaPartner: "Design Partner Inquiry",
+      fCtaSpec: "Read Protocol Specification",
+      copyBtn: "Copy",
+      copiedBtn: "Copied ✓",
+      boundaryNote:
+        "Architectural & regulatory clarity: NeuralClear is an open inter-agent protocol and clearing-evidence prototype (MIT)—not a consumer super-app, proprietary agent OS, or licensed financial custodian. Cryptographic signatures and Merkle chains verify record integrity and authorization, not external physical truth. Internal escrow reserves credits; licensed partners provide real-world custody, KYC/AML compliance, and payouts. Never submit secrets or personal data in public GitHub issues.",
     },
-    { passive: true },
-  );
-  if ("IntersectionObserver" in window)
-    new IntersectionObserver(function (entries) {
-      visible = entries[0].isIntersecting;
-      schedule();
-    }).observe(hero);
-  document.addEventListener("visibilitychange", schedule);
-  motion.addEventListener("change", resize);
-  window.addEventListener("resize", resize, { passive: true });
-  resize();
-})();
+    zh: {
+      navOverview: "总览",
+      navLayers: "五层架构",
+      navXray: "光学棱镜",
+      navShield: "信任护盾",
+      navReceipt: "独立验真",
+      navStart: "开始构建",
+      heroEyebrow: "开放智能体底层协议 · MIT 许可 · 非持牌托管",
+      h1Line1: "让跨智能体协作，",
+      h1Line2: "凝练为纯粹的信号。",
+      heroLead:
+        "当智能体跨越边界彼此委托任务，传统的点对点全量对话拷贝会让上下文急剧膨胀、暴露私有密钥并割裂信任。NeuralClear 提供一套温润而严密的 L1–L5 开放窄腰基座，让意图轻盈流转，让每份结果自带密码学证明。",
+      stateChaos: "未收敛的 O(N²) 全量上下文拷贝",
+      stateFocused: "已收敛 · O(N) 液态光学窄腰通道",
+      btnFocus: "通过窄腰透镜收敛",
+      btnRelease: "对比传统 O(N²) 拷贝",
+      m1Label: "网络传输体积",
+      m2Label: "Schema 提示词",
+      m3Label: "私有敏感密钥",
+      m4Label: "双栈验证套件",
+      illCaption: "基于已发布的 9 任务本地环回实测建模 · 仅作拓扑示意，非实时网络流量",
+      portalKicker: "五层解耦架构",
+      portalTitle: "如精密系统般浑然一体，\n亦可逐层优雅接入。",
+      lKicker: "L1 – L5 模块化基座",
+      lHeading: "藏于每个智能体之下的安静窄腰。",
+      l1Title: "连接层与窄腰信封",
+      l1Body:
+        "CausalEnvelope 将可读的 JSON-UTF8 与零 Base64 二进制 NCBF-v1 统一在同一份规范摘要下，内置固定 IP 防重绑定并无缝桥接 MCP 与 A2A。",
+      l2Title: "渐进披露与共享保险库",
+      l2Body:
+        "依托 Tier 0–2 与 ETag/304 缓存削减 99.55% 的 Schema 提示词体积；多模态资产在 SharedContextVault 仅存一份，凭可吊销的 nc-grant:v1 范围拉取。",
+      l3Title: "全双工流式连接与纠偏",
+      l3Body:
+        "每位专家智能体仅复用 1 条 Keep-Alive SSE 长连接，支持 Last-Event-ID 断线续传，并可在执行中途无损注入 steer 调整指令。",
+      l4Title: "密码学身份与两阶段门禁",
+      l4Body:
+        "恒定时间 OpenSSL 加速 Ed25519（8.56×）并拦截 8 阶扭点，支持自证明 did:nc 双签轮换、污点数据隔离与两阶段 Saga 回滚。",
+      l5Title: "净额清结算与可验证收据",
+      l5Body:
+        "AcceptanceSpec 在计量前校验交付物。与单次 HTTP x402 天然互补：将数十次微调用哈希链归并为一份跨任意支付轨道的签名净额收据。",
+      reelCaption: "轻轻向下滚动，平缓滑过全部五层独立玻璃面板",
+      xKicker: "文本与二进制双态同构",
+      xTitle1: "滑动液态玻璃棱镜，",
+      xTitle2: "同一摘要，零冗余膨胀。",
+      xSub:
+        "Base64 编码会让 3D 网格、音频与 48 KB 矢量包膨胀 33%。左右拖动下方磨砂光学滑条：左侧为人类可读的 JSON-UTF8，右侧直接透视原生 NCBF-v1 二进制帧，二者共享完全一致的 Ed25519 语义摘要。",
+      digestTitle: "跨编码恒等语义摘要",
+      digestIdentical: "双态摘要 100% 一致 ✓",
+      bKicker: "本地 TCP 环回实测 · 100 项工具 + 48 KB 矢量包",
+      bTitle: "拖动任务规模，感受安静的效率跃迁。",
+      bScale: "每专家任务数",
+      bNote:
+        "在 127.0.0.1 真实套接字上，模式 4 完成 39 轮认证交互仅需约 144 ms（启用 OpenSSL Ed25519 提速 8.56 倍，亦支持零依赖纯 Python 回退）。",
+      bLink: "查看完整基准报告",
+      sKicker: "原生韧性设计 · V1.3 红队加固",
+      sTitle1: "面对不可信输入，",
+      sTitle2: "从容化解于边界之外。",
+      sSub:
+        "对端智能体的输出绝不会被当作可信指令。点击下方任一 V1.3 真实红队测试向量，观察光学信任边界如何在异常触及核心前将其优雅吸收。",
+      v1Name: "Edwards25519 八阶扭点",
+      v2Name: "对端输出提示词注入",
+      v3Name: "DNS 重绑定内网穿透",
+      v4Name: "2⁵³+1 跨语言整数漂移",
+      rKicker: "可验证的协作成果",
+      rTitle1: "精铸于代码，",
+      rTitle2: "无需信任亦可验真。",
+      rSub:
+        "将鼠标或手指滑过下方的钛金属收据样本，透过液态玻璃光学放大镜检视激光微雕的密码学验真记录，每项数据均锚定公开 CI 与测试清分报告。",
+      tiSpecimen: "测试模式样本 · NC-01",
+      tiHeading: "签名净额清算收据",
+      ts1: "测试结算链路",
+      ts2: "底层基座提交",
+      ts3: "Stripe 测试记录",
+      ts4: "资金托管边界",
+      ts4v: "非托管记账积分",
+      tiFoot: "移动鼠标或轻触开启光学放大镜 · 本卡为防伪视觉样本，未在页面执行真实资金划转",
+      d1Title: "V1.3.1 双栈 CI 矩阵 — 100% 全绿通过",
+      d1Desc: "纯标准库 Python、OpenSSL 加速与零依赖 Node.js 共 183 项测试全过、0 失败。",
+      d2Title: "协议一致性与红队安全审计",
+      d2Desc: "完整覆盖扭点防御、did:nc 密钥轮换、固定 IP 防重绑定、I-JSON 一致性与两阶段 Saga。",
+      d3Title: "严格 escrow-v1 离线独立验真",
+      d3Desc: "Stripe 测试收款 → 内部托管预留 → 哈希链计量 → 签名收据独立验真返回 VALID。",
+      d4Title: "跨币种测试划转记录（JPY 73 净额）",
+      d4Desc: "USD 0.50 折算 JPY 79 毛额 − JPY 6 手续费 = JPY 73 净额；银行出金遵循可用周期。",
+      fKicker: "零第三方依赖 · 三分钟本地启动",
+      fTitle1: "在这一方安静基石上，",
+      fTitle2: "构建下一代智能体协作。",
+      fSub: "无需云端密钥即可在本地跑通完整 Python 或 Node.js 参考基座，或与我们联系，接入真实的多智能体业务流。",
+      fCtaPartner: "发起设计伙伴对话",
+      fCtaSpec: "阅读协议规范 SPEC.md",
+      copyBtn: "复制",
+      copiedBtn: "已复制 ✓",
+      boundaryNote:
+        "架构与合规透明声明：NeuralClear 是开放的底层智能体互通协议与清结算证据原型（MIT 许可）——并非面向消费者的超级应用、封闭操作系统或持牌金融托管机构。密码学签名与 Merkle 链仅证明记录完整性与授权链条，不代表外部物理世界事实。内部 escrow 仅预留记账积分；真实资金托管、KYC/AML 合规与法币清分由持牌金融合作方提供。公开 GitHub Issue 中请勿提交任何密钥或个人敏感信息。",
+    },
+  };
 
-(function scrollStory() {
-  const pipe = document.querySelector(".pipe"),
-    svg = document.querySelector(".flow-chain");
-  const base = svg.querySelector(".chain-base"),
-    lit = svg.querySelector(".chain-lit");
-  const steps = document.querySelectorAll(".ps"),
-    progress = document.getElementById("scroll-progress");
-  let length = 1,
-    scheduled = false;
-  function layout() {
-    const box = pipe.getBoundingClientRect();
-    let path = "";
-    steps.forEach(function (step, i) {
-      const r = step.getBoundingClientRect();
-      const x = r.left - box.left + 8,
-        y = r.top - box.top + 20;
-      path += (i ? " L " : "M ") + x + " " + y;
-    });
-    svg.setAttribute("viewBox", "0 0 " + box.width + " " + box.height);
-    base.setAttribute("d", path);
-    lit.setAttribute("d", path);
-    length = lit.getTotalLength();
-    lit.style.strokeDasharray = length;
-    update();
-  }
-  function update() {
-    scheduled = false;
-    const box = pipe.getBoundingClientRect();
-    const p = motion.matches
-      ? 1
-      : Math.max(0, Math.min(1, (innerHeight * 0.75 - box.top) / box.height));
-    lit.style.strokeDashoffset = length * (1 - p);
-    steps.forEach(function (step) {
-      step.classList.toggle(
-        "active",
-        motion.matches || step.getBoundingClientRect().top < innerHeight * 0.75,
-      );
-    });
-    const max = document.documentElement.scrollHeight - innerHeight;
-    progress.textContent =
-      Math.round(max > 0 ? (scrollY / max) * 100 : 0) + "%";
-  }
-  function request() {
-    if (!scheduled) {
-      scheduled = true;
-      requestAnimationFrame(update);
-    }
-  }
-  if ("IntersectionObserver" in window) {
-    const reveal = new IntersectionObserver(
-      function (entries) {
-        entries.forEach(function (e) {
-          if (e.isIntersecting) {
-            e.target.classList.remove("pending");
-            reveal.unobserve(e.target);
-          }
-        });
+  const VECTORS = {
+    torsion: {
+      pill: { en: "NEUTRALIZED · RFC 8032", zh: "已拦截 · RFC 8032" },
+      title: { en: "Edwards25519 8-Point Torsion Rejection", zh: "Edwards25519 八阶扭点前置剔除" },
+      desc: {
+        en: "Canonical scalar and small-order torsion points are rejected identically across OpenSSL Python and zero-dependency Node.js verifiers.",
+        zh: "在验签入口统一拦截 8 个小阶扭点与非规范标量，确保 Python OpenSSL 与零依赖 Node.js 严格一致。",
       },
-      { threshold: 0.08 },
-    );
-    document.querySelectorAll(".sec:not(#loop) .wrap").forEach(function (el) {
-      el.classList.add("reveal");
-      if (!motion.matches && el.getBoundingClientRect().top > innerHeight)
-        el.classList.add("pending");
-      reveal.observe(el);
-    });
-  }
-  window.addEventListener("scroll", request, { passive: true });
-  window.addEventListener("resize", layout, { passive: true });
-  document.getElementById("lang").addEventListener("change", layout);
-  motion.addEventListener("change", layout);
-  if (document.fonts) document.fonts.ready.then(layout);
-  layout();
-})();
+      code: "neuralclear/trust/crypto_accel.py · tests/test_foundation_v12.py",
+    },
+    taint: {
+      pill: { en: "ISOLATED · 2-PHASE SAGA", zh: "已隔离 · 两阶段门禁" },
+      title: { en: "TaintedValue Quarantine & EffectCommitToken", zh: "污点数据隔离与两阶段提交令牌" },
+      desc: {
+        en: "Peer outputs enter strictly as peer_untrusted_data; external side effects cannot execute without an explicit owner-signed EffectCommitToken.",
+        zh: "对端返回自动封装为不可信数据，任何外部副作用未获所有者签发的 EffectCommitToken 均被静默阻断。",
+      },
+      code: "neuralclear/trust/taint_and_effects.py · tests/test_foundation_v12.py",
+    },
+    ssrf: {
+      pill: { en: "PINNED · ZERO-TOCTOU", zh: "已锁定 · 零 TOCTOU" },
+      title: { en: "Pinned-IP Anti-DNS-Rebinding Socket", zh: "固定 IP 零窗口防重绑定套接字" },
+      desc: {
+        en: "Resolves DNS once, blocks loopback, link-local, 169.254/16 metadata, and IPv4-mapped IPv6, then dials the verified IP directly without 3xx redirects.",
+        zh: "单次解析后直接拨号已校验 IP，拦截 169.254 云元数据段、IPv4 映射 IPv6 及一切 3xx 重定向。",
+      },
+      code: "neuralclear/protocol/network_guard.py · tests/test_unexpected_angles_v13.py",
+    },
+    ijson: {
+      pill: { en: "VERIFIED · RFC 7493", zh: "已对齐 · RFC 7493" },
+      title: { en: "Cross-Language I-JSON 2⁵³ & Surrogate Parity", zh: "跨语言 RFC 7493 整数精度与代理符对齐" },
+      desc: {
+        en: "Enforces IEEE-754 safe integer bounds (±2⁵³−1), rejects lone UTF-16 surrogates and NUL bytes, and guarantees identical digests across runtimes.",
+        zh: "强制校验 ±(2⁵³−1) 安全整数边界并拒绝孤立 UTF-16 代理符，彻底消除跨语言哈希分叉。",
+      },
+      code: "neuralclear/protocol/narrow_waist.py · sdk_js/neuralclear_v1.mjs",
+    },
+  };
 
-// Below-the-fold scenes share one scheduler; observers keep offscreen work idle.
-// These diagrams describe possible relationships, never financial telemetry.
-(function sectionScenes() {
-  const nodes = new Float32Array([
-    0.08, 0.5, 0.22, 0.18, 0.39, 0.58, 0.54, 0.17, 0.73, 0.53, 0.91, 0.22, 0.25,
-    0.83, 0.59, 0.85, 0.93, 0.81,
-  ]);
-  const links = new Uint8Array([
-    0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 0, 6, 6, 2, 2, 7, 7, 4, 4, 8, 1, 3, 6, 7, 3,
-    7,
-  ]);
-  const scenes = [];
-  const sections = document.querySelectorAll(".sec");
-  let raf = 0,
-    last = 0,
-    time = 0,
-    slow = 0,
-    quality = 1;
-  document.querySelectorAll(".section-scene").forEach(function (canvas) {
-    const ctx = canvas.getContext("2d", { alpha: true });
-    if (!ctx) return;
-    const s = {
-      canvas,
-      ctx,
-      kind: canvas.dataset.scene,
-      visible: false,
-      w: 1,
-      h: 1,
-      x: new Float32Array(1600),
-      y: new Float32Array(1600),
-      count: 1600,
-      nx: new Float32Array(9),
-      ny: new Float32Array(9),
-    };
-    scenes.push(s);
-    canvas.parentElement.classList.add("canvas-ready");
-  });
-  function resize() {
-    scenes.forEach(function (s) {
-      const r = s.canvas.parentElement.getBoundingClientRect(),
-        dpr = Math.min(devicePixelRatio || 1, 1.75);
-      s.w = r.width;
-      s.h = r.height;
-      s.count = innerWidth <= 768 ? 650 : 1600;
-      s.canvas.width = Math.round(s.w * dpr);
-      s.canvas.height = Math.round(s.h * dpr);
-      s.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      for (let i = 0; i < 1600; i++) {
-        s.x[i] = Math.random() * s.w;
-        s.y[i] = Math.random() * s.h;
-      }
-      draw(s, 0, 1);
-    });
-    schedule();
+  const SNIPPETS = [
+    {
+      label: "Quickstart CLI",
+      code: `git clone -b codex-local-rounds-2026-10-22 https://github.com/Zihuatanejo63/neuralclear.git
+cd neuralclear
+
+# Run 183 unit tests + bi-directional Python↔Node conformance
+python3 -B -m unittest discover -s tests -v
+node sdk_js/conformance_runner.mjs
+
+# Reproduce the 4-way loopback TCP benchmark
+python3 -B benchmarks/run_four_way_benchmark.py --tasks-per-specialist 3`,
+    },
+    {
+      label: "SharedContextVault",
+      code: `from neuralclear.protocol.shared_context import SharedContextVault
+
+vault = SharedContextVault(storage_path="./vault.wal.jsonl")
+vault.put("owner.private_margin_floor", {"min_pct": 42}, actor=owner_did)
+vault.put_binary("assets/kit.svg", raw_svg_48kb, actor=owner_did)
+
+# Scoped, revocable grant — confidential owner keys remain isolated
+grant = vault.issue_grant(
+    grantee_did="did:nc:agent_design",
+    allow_prefixes=["assets/kit.svg"],
+    ttl_seconds=300,
+)
+delta = vault.pull_authorized(grant, since_revision=0)`,
+    },
+    {
+      label: "Node.js SSE + Steer",
+      code: `import { NeuralClearSessionClient } from "./sdk_js/neuralclear_v1.mjs";
+
+const session = new NeuralClearSessionClient({ baseUrl: peerUrl, did, privateKeyPem });
+
+for await (const ev of session.startAndStream({ taskId: "t_9", capability: "eng.build" })) {
+  if (ev.milestone === "draft_ready") {
+    // Non-destructive mid-flight steer over the same Keep-Alive socket
+    await session.steer("t_9", { targetBundleKb: 24, contrastTarget: "AAA" });
   }
-  function draw(s, t, dt) {
-    const c = s.ctx,
-      w = s.w,
-      h = s.h;
-    c.clearRect(0, 0, w, h);
-    c.strokeStyle = "#99e5bb";
-    c.fillStyle = "#bafbd7";
-    if (s.kind === "network") {
-      for (let i = 0; i < 9; i++) {
-        s.nx[i] = (nodes[i * 2] + Math.sin(t * 0.24 + i) * 0.018) * w;
-        s.ny[i] = (nodes[i * 2 + 1] + Math.cos(t * 0.31 + i) * 0.025) * h;
-      }
-      c.lineWidth = 1;
-      c.globalAlpha = 0.27;
-      c.beginPath();
-      for (let i = 0; i < links.length; i += 2) {
-        const a = links[i],
-          b = links[i + 1];
-        c.moveTo(s.nx[a], s.ny[a]);
-        c.lineTo(s.nx[b], s.ny[b]);
-      }
-      c.stroke();
-      for (let i = 0; i < links.length; i += 2) {
-        const a = links[i],
-          b = links[i + 1],
-          p = (Math.sin(t * 0.7 + i) + 1) * 0.5;
-        const x = s.nx[a] + (s.nx[b] - s.nx[a]) * p,
-          y = s.ny[a] + (s.ny[b] - s.ny[a]) * p;
-        c.globalAlpha = 0.12;
-        c.beginPath();
-        c.arc(x, y, 9, 0, Math.PI * 2);
-        c.fill();
-        c.globalAlpha = 0.9;
-        c.beginPath();
-        c.arc(x, y, 2.2, 0, Math.PI * 2);
-        c.fill();
-      }
-      for (let i = 0; i < 9; i++) {
-        c.globalAlpha = 0.1;
-        c.beginPath();
-        c.arc(s.nx[i], s.ny[i], 22, 0, Math.PI * 2);
-        c.fill();
-        c.globalAlpha = 0.85;
-        c.beginPath();
-        c.arc(s.nx[i], s.ny[i], 4, 0, Math.PI * 2);
-        c.fill();
-        c.globalAlpha = 0.32;
-        c.beginPath();
-        c.arc(s.nx[i], s.ny[i], 13, 0, Math.PI * 2);
-        c.stroke();
-      }
-    } else if (s.kind === "net") {
-      for (let j = 0; j < 9; j++) {
-        c.globalAlpha = 0.17;
-        c.lineWidth = 1;
-        c.beginPath();
-        const sy = h * (0.1 + j * 0.1);
-        c.moveTo(w * 0.02, sy);
-        c.bezierCurveTo(w * 0.38, sy, w * 0.45, h * 0.5, w * 0.67, h * 0.5);
-        c.stroke();
-        for (let k = 0; k < 6; k++) {
-          const p = (t * 0.13 + k / 6 + j * 0.063) % 1,
-            q = 1 - p;
-          const x =
-            (q * q * q * 0.02 +
-              3 * q * q * p * 0.38 +
-              3 * q * p * p * 0.45 +
-              p * p * p * 0.67) *
-            w;
-          const y =
-            q * q * q * sy +
-            3 * q * q * p * sy +
-            3 * q * p * p * h * 0.5 +
-            p * p * p * h * 0.5;
-          c.globalAlpha = 0.5;
-          c.beginPath();
-          c.arc(x, y, 1.6, 0, Math.PI * 2);
-          c.fill();
-        }
-      }
-      c.globalAlpha = 0.15;
-      c.lineWidth = 16;
-      c.beginPath();
-      c.moveTo(w * 0.67, h * 0.5);
-      c.lineTo(w * 0.98, h * 0.5);
-      c.stroke();
-      c.globalAlpha = 0.9;
-      c.lineWidth = 3;
-      c.stroke();
-      for (let i = 0; i < 6; i++) {
-        const p = (t * 0.21 + i / 6) % 1;
-        c.fillRect(w * (0.67 + p * 0.3), h * 0.5 - 3, 8, 6);
-      }
+}`,
+    },
+    {
+      label: "StrictEscrow Netting",
+      code: `curl -X POST "$GW/v1/channels/chan_8f58/settle"
+
+# Reconciles 100 hash-chained micro-actions into one signed net receipt
+→ {
+    "tasks_metered": 100,
+    "net_to_provider": 100,
+    "refunded_to_buyer": 17,
+    "protocol_fee": 3,
+    "chain_head": "a90c44e2...",
+    "signature": "ed25519:6f91c2a8..."
+  }`,
+    },
+  ];
+
+  /* ------------------------------------------------------------------
+   * 2. ACT 01 · SPRING-DAMPED SILK FILAMENTS & LIQUID GLASS LENS
+   * ------------------------------------------------------------------ */
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const silkGroup = document.getElementById("silk-threads");
+  const FILAMENTS = 18;
+  const silkPaths = [];
+  const silkSeeds = [];
+
+  for (let i = 0; i < FILAMENTS; i++) {
+    const p = document.createElementNS(SVG_NS, "path");
+    p.setAttribute("stroke-width", i % 4 === 0 ? "2" : "1.25");
+    silkGroup.appendChild(p);
+    silkPaths.push(p);
+    silkSeeds.push({
+      yStart: 36 + (i / (FILAMENTS - 1)) * 268,
+      yEnd: 36 + (((i * 5 + 4) % FILAMENTS) / (FILAMENTS - 1)) * 268,
+      spreadA: (i % 2 === 0 ? 1 : -1) * (82 + (i % 5) * 24),
+      spreadB: (i % 3 === 0 ? -1 : 1) * (90 + (i % 4) * 22),
+      phase: i * 0.55,
+      privateKey: i % 6 === 0,
+    });
+  }
+
+  function stepSilkPhysics(dt, time) {
+    const target = focused ? 1 : 0;
+    if (reducedMotion.matches) {
+      springPos = target;
+      springVel = 0;
     } else {
-      const n = Math.floor(s.count * quality);
-      c.globalAlpha = s.kind === "chain" ? 0.3 : 0.65;
-      c.lineWidth = 0.8;
-      c.beginPath();
-      for (let i = 0; i < n; i++) {
-        const x = s.x[i],
-          y = s.y[i];
-        const a =
-          Math.sin((x / w) * 6 + t * 0.12) * 2 +
-          Math.cos((y / h) * 5 - t * 0.13) * 2;
-        s.x[i] += Math.cos(a) * dt * (i % 2 ? 0.65 : 1.6);
-        s.y[i] += Math.sin(a) * dt * (i % 2 ? 0.65 : 1.6);
-        if (s.x[i] < 0 || s.x[i] > w || s.y[i] < 0 || s.y[i] > h) {
-          s.x[i] = (s.x[i] + w) % w;
-          s.y[i] = (s.y[i] + h) % h;
-        } else {
-          c.moveTo(x, y);
-          c.lineTo(s.x[i] + 2, s.y[i] + 0.6);
-        }
-      }
-      c.stroke();
+      // Authentic critically-damped Apple-feel spring
+      const stiffness = 110;
+      const damping = 16;
+      const force = (target - springPos) * stiffness - springVel * damping;
+      springVel += force * dt;
+      springPos += springVel * dt;
     }
-    c.globalAlpha = 1;
-  }
-  function frame(now) {
-    raf = 0;
-    if (document.hidden || motion.matches) return;
-    const raw = last ? now - last : 16.667,
-      dt = Math.min(raw, 40) / 16.667;
-    last = now;
-    time += Math.min(raw, 40) / 1000;
-    slow = raw > 1000 / 45 ? slow + 1 : Math.max(0, slow - 1);
-    if (slow > 90) {
-      quality = Math.max(0.35, quality - 0.15);
-      slow = 0;
-    }
-    let active = false;
-    for (let i = 0; i < scenes.length; i++)
-      if (scenes[i].visible) {
-        draw(scenes[i], time, dt);
-        active = true;
-      }
-    if (active) raf = requestAnimationFrame(frame);
-  }
-  function schedule() {
-    cancelAnimationFrame(raf);
-    raf = 0;
-    last = 0;
-    if (!document.hidden && !motion.matches && scenes.some((s) => s.visible))
-      raf = requestAnimationFrame(frame);
-  }
-  if ("IntersectionObserver" in window) {
-    const observer = new IntersectionObserver(
-      function (entries) {
-        entries.forEach(function (e) {
-          e.target.classList.toggle(
-            "scene-on",
-            e.isIntersecting && !document.hidden && !motion.matches,
-          );
-          scenes.forEach(function (s) {
-            if (s.canvas.closest(".sec") === e.target)
-              s.visible = e.isIntersecting;
-          });
-        });
-        schedule();
-      },
-      { threshold: 0 },
-    );
-    sections.forEach((s) => observer.observe(s));
-  }
-  document.addEventListener("visibilitychange", function () {
-    sections.forEach(function (s) {
-      if (document.hidden) s.classList.remove("scene-on");
-    });
-    if (!document.hidden)
-      sections.forEach(function (s) {
-        const r = s.getBoundingClientRect();
-        s.classList.toggle(
-          "scene-on",
-          r.bottom > 0 && r.top < innerHeight && !motion.matches,
-        );
-      });
-    schedule();
-  });
-  motion.addEventListener("change", function () {
-    sections.forEach(function (s) {
-      const r = s.getBoundingClientRect();
-      s.classList.toggle(
-        "scene-on",
-        !motion.matches &&
-          !document.hidden &&
-          r.bottom > 0 &&
-          r.top < innerHeight,
-      );
-    });
-    resize();
-  });
-  window.addEventListener("resize", resize, { passive: true });
-  resize();
-})();
 
-document.addEventListener("visibilitychange", function () {
-  if (document.hidden) showExample(false);
-});
-motion.addEventListener("change", function () {
-  showExample(false);
-});
+    const m = Math.max(0, Math.min(1.06, springPos));
+    const inv = 1 - Math.min(1, m);
+    const pxOff = (stagePointerX - 460) * 0.1 * inv;
+    const pyOff = (stagePointerY - 170) * 0.14 * inv;
+
+    for (let i = 0; i < FILAMENTS; i++) {
+      const s = silkSeeds[i];
+      const breathe = reducedMotion.matches ? 0 : Math.sin(time * 0.85 + s.phase) * 16 * inv;
+
+      const y0 = s.yStart * inv + (98 + (i / (FILAMENTS - 1)) * 144) * m;
+      const y1 = s.yEnd * inv + (98 + (i / (FILAMENTS - 1)) * 144) * m;
+      const c1x = 260 * inv + 372 * m + pxOff;
+      const c1y = (s.yStart + s.spreadA + breathe) * inv + 170 * m + pyOff;
+      const c2x = 660 * inv + 548 * m - pxOff;
+      const c2y = (s.yEnd + s.spreadB - breathe) * inv + 170 * m - pyOff;
+
+      silkPaths[i].setAttribute(
+        "d",
+        `M 48 ${y0.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, 872 ${y1.toFixed(1)}`
+      );
+
+      if (m > 0.5) {
+        silkPaths[i].setAttribute("stroke", s.privateKey ? "rgba(0,113,227,0.14)" : "url(#grad-focused)");
+        silkPaths[i].setAttribute("stroke-dasharray", s.privateKey ? "3 6" : "none");
+      } else {
+        silkPaths[i].setAttribute("stroke", "url(#grad-chaos)");
+        silkPaths[i].setAttribute("stroke-dasharray", "none");
+      }
+    }
+
+    const halo = document.getElementById("lens-halo");
+    const jewel = document.getElementById("lens-jewel");
+    const curves = document.getElementById("lens-curves");
+    if (halo && !reducedMotion.matches) {
+      halo.setAttribute("transform", `rotate(${((time * (10 + m * 28)) % 360).toFixed(1)})`);
+    }
+    if (jewel) jewel.setAttribute("fill", m > 0.5 ? "#0071E3" : "#D96B52");
+    if (curves) curves.setAttribute("stroke", m > 0.5 ? "#0071E3" : "#1D1D1F");
+  }
+
+  function setFocusedState(next) {
+    focused = Boolean(next);
+    const btn = document.getElementById("waist-btn");
+    const dot = document.getElementById("sc-dot");
+    btn.classList.toggle("active", focused);
+    btn.setAttribute("aria-pressed", String(focused));
+    dot.classList.toggle("focused", focused);
+
+    document.getElementById("waist-btn-txt").textContent = focused ? COPY[LANG].btnRelease : COPY[LANG].btnFocus;
+    document.getElementById("sc-state").textContent = focused ? COPY[LANG].stateFocused : COPY[LANG].stateChaos;
+
+    const wEl = document.getElementById("m-wire");
+    const sEl = document.getElementById("m-schema");
+    const lEl = document.getElementById("m-leaks");
+
+    if (focused) {
+      wEl.textContent = "71.4 KB (-94.35%)";
+      sEl.textContent = "3.7 KB (-99.55%)";
+      lEl.textContent = LANG === "zh" ? "0 泄露" : "0 Leaks";
+      [wEl, sEl, lEl].forEach((el) => { el.className = "val-good"; });
+    } else {
+      wEl.textContent = "1.26 MB";
+      sEl.textContent = "822 KB";
+      lEl.textContent = LANG === "zh" ? "18 次暴露" : "18 Exposed";
+      [wEl, sEl, lEl].forEach((el) => { el.className = "val-warn"; });
+    }
+  }
+
+  document.getElementById("waist-btn").addEventListener("click", () => setFocusedState(!focused));
+  const scStage = document.getElementById("sc-stage");
+  scStage.addEventListener("click", () => setFocusedState(!focused));
+  scStage.addEventListener("pointermove", (e) => {
+    const r = scStage.getBoundingClientRect();
+    stagePointerX = ((e.clientX - r.left) / Math.max(1, r.width)) * 920;
+    stagePointerY = ((e.clientY - r.top) / Math.max(1, r.height)) * 340;
+  });
+
+  /* ------------------------------------------------------------------
+   * 3. ACT 03 · BEVELED LIQUID GLASS PRISM LENS + BENCHMARK
+   * ------------------------------------------------------------------ */
+  const prismWin = document.getElementById("prism-window");
+  const prismClip = document.getElementById("prism-clip");
+  const prismBar = document.getElementById("prism-bar");
+  let prismDragging = false;
+
+  function setPrismSplit(pct) {
+    prismPct = Math.max(10, Math.min(90, pct));
+    prismClip.style.clipPath = `inset(0 ${(100 - prismPct).toFixed(2)}% 0 0)`;
+    prismBar.style.left = `${prismPct.toFixed(2)}%`;
+    prismBar.setAttribute("aria-valuenow", String(Math.round(prismPct)));
+  }
+
+  function movePrismTo(clientX) {
+    const r = prismWin.getBoundingClientRect();
+    setPrismSplit(((clientX - r.left) / Math.max(1, r.width)) * 100);
+  }
+
+  prismWin.addEventListener("pointerdown", (e) => {
+    prismDragging = true;
+    movePrismTo(e.clientX);
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (prismDragging) movePrismTo(e.clientX);
+  });
+  window.addEventListener("pointerup", () => (prismDragging = false));
+  prismBar.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") setPrismSplit(prismPct - 4);
+    if (e.key === "ArrowRight") setPrismSplit(prismPct + 4);
+  });
+  setPrismSplit(52);
+
+  function renderBenchmarkBars() {
+    const k = Number(document.getElementById("bench-range").value) || 3;
+    const n = k * 3;
+    document.getElementById("bench-val").textContent = `${k}×3 = ${n}`;
+
+    const m1 = Math.round((352350 / 9) * n);
+    const m2 = Math.round((1263663 / 9) * n);
+    const m3 = 147456 + 288 * n;
+    const m4 = 52897 + 2052 * n;
+    const topW = Math.max(m1, m2, m3, m4);
+    const saved = ((1 - m4 / m2) * 100).toFixed(2);
+    const fmt = (b) => (b >= 1e6 ? (b / 1e6).toFixed(2) + " MB" : (b / 1e3).toFixed(1) + " KB");
+
+    const rows = [
+      {
+        win: false,
+        title: LANG === "zh" ? "模式 1 · UI 屏幕轮询" : "Mode 1 · UI Screen Polling",
+        meta: `${fmt(m1)} · 0 leaks`,
+        w: (m1 / topW) * 100,
+      },
+      {
+        win: false,
+        title: LANG === "zh" ? "模式 2 · 无状态 100 工具全量 API" : "Mode 2 · Stateless Full-Schema API",
+        meta: `${fmt(m2)} · ${2 * n} ${LANG === "zh" ? "次暴露" : "leaks"}`,
+        w: (m2 / topW) * 100,
+      },
+      {
+        win: false,
+        title: LANG === "zh" ? "模式 3 · 普通点对点双边拷贝" : "Mode 3 · Plain Bilateral A2A",
+        meta: `${fmt(m3)} · 6 ${LANG === "zh" ? "次暴露" : "leaks"}`,
+        w: (m3 / topW) * 100,
+      },
+      {
+        win: true,
+        title: LANG === "zh" ? `模式 4 · NeuralClear V1.3（-${saved}%）` : `Mode 4 · NeuralClear V1.3 (-${saved}%)`,
+        meta: `${fmt(m4)} · 0 ${LANG === "zh" ? "泄露" : "leaks"} · VALID ✓`,
+        w: Math.max(2.8, (m4 / topW) * 100),
+      },
+    ];
+
+    const box = document.getElementById("bg-bars");
+    box.replaceChildren();
+    rows.forEach((r) => {
+      const wrap = document.createElement("div");
+      wrap.className = "bb-row" + (r.win ? " win" : "");
+      const meta = document.createElement("div");
+      meta.className = "bb-meta";
+      const s1 = document.createElement("span");
+      s1.textContent = r.title;
+      const s2 = document.createElement("span");
+      s2.textContent = r.meta;
+      meta.append(s1, s2);
+
+      const track = document.createElement("div");
+      track.className = "bb-track";
+      const fill = document.createElement("div");
+      fill.className = "bb-fill";
+      fill.style.width = `${r.w.toFixed(1)}%`;
+      track.appendChild(fill);
+
+      wrap.append(meta, track);
+      box.appendChild(wrap);
+    });
+  }
+  document.getElementById("bench-range").addEventListener("input", renderBenchmarkBars);
+
+  /* ------------------------------------------------------------------
+   * 4. ACT 04 · RIPPLING LIQUID-GLASS OPTICAL TRUST SHIELD
+   * ------------------------------------------------------------------ */
+  let shieldRaf = 0;
+  function updateShieldCopy(key) {
+    const v = VECTORS[key] || VECTORS.torsion;
+    document.getElementById("sr-pill").textContent = v.pill[LANG];
+    document.getElementById("sr-title").textContent = v.title[LANG];
+    document.getElementById("sr-desc").textContent = v.desc[LANG];
+    document.getElementById("sr-code").textContent = v.code;
+  }
+
+  function triggerShieldPulse(key) {
+    activeVec = key;
+    document.querySelectorAll(".vp-card").forEach((c) => c.classList.toggle("active", c.dataset.vec === key));
+    updateShieldCopy(key);
+
+    cancelAnimationFrame(shieldRaf);
+    if (reducedMotion.matches) return;
+
+    const orb = document.getElementById("pulse-orb");
+    const r1 = document.getElementById("ripple-1");
+    const r2 = document.getElementById("ripple-2");
+    const meniscus = document.getElementById("meniscus-outer");
+    const tStart = performance.now();
+
+    function animatePulse(now) {
+      const p = Math.min(1, (now - tStart) / 860);
+      if (p < 0.45) {
+        const u = p / 0.45;
+        const easeU = 1 - Math.pow(1 - u, 2);
+        orb.setAttribute("cx", (118 + easeU * 198).toFixed(1));
+        orb.setAttribute("opacity", "0.95");
+        r1.setAttribute("opacity", "0");
+        r2.setAttribute("opacity", "0");
+      } else {
+        const u = (p - 0.45) / 0.55;
+        orb.setAttribute("opacity", String(Math.max(0, 1 - u * 4)));
+        r1.setAttribute("r", (10 + u * 64).toFixed(1));
+        r1.setAttribute("opacity", (0.85 * (1 - u)).toFixed(2));
+        r2.setAttribute("r", (6 + u * 42).toFixed(1));
+        r2.setAttribute("opacity", (0.65 * (1 - u)).toFixed(2));
+
+        // Gentle elastic bow of the Liquid Glass meniscus
+        const flex = Math.sin(u * Math.PI * 2.2) * Math.exp(-u * 3.2) * 16;
+        meniscus.setAttribute("d", `M 336 34 Q ${(302 + flex).toFixed(1)} 135, 336 236`);
+      }
+      if (p < 1) {
+        shieldRaf = requestAnimationFrame(animatePulse);
+      } else {
+        meniscus.setAttribute("d", "M 336 34 Q 302 135, 336 236");
+      }
+    }
+    shieldRaf = requestAnimationFrame(animatePulse);
+  }
+
+  document.querySelectorAll(".vp-card").forEach((btn) => {
+    btn.addEventListener("click", () => triggerShieldPulse(btn.dataset.vec));
+  });
+
+  /* ------------------------------------------------------------------
+   * 5. ACT 05 · LASER-ETCHED TITANIUM GUILLOCHÉ + LIQUID GLASS LOUPE
+   * ------------------------------------------------------------------ */
+  (function renderTitaniumGuilloche() {
+    const svg = document.getElementById("ti-guilloche");
+    if (!svg) return;
+    for (let ring = 0; ring < 6; ring++) {
+      let d = "";
+      const R = 110 + ring * 24;
+      const amp = 14 + ring * 4;
+      const freq = 6 + ring * 2;
+      for (let s = 0; s <= 220; s++) {
+        const a = (s / 220) * Math.PI * 2;
+        const x = 430 + (R + amp * Math.cos(freq * a)) * Math.cos(a);
+        const y = 200 + (R * 0.78 + amp * Math.sin(freq * a)) * Math.sin(a);
+        d += (s === 0 ? "M" : "L") + x.toFixed(1) + " " + y.toFixed(1);
+      }
+      d += "Z";
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", d);
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "#6e7785");
+      path.setAttribute("stroke-width", "0.7");
+      svg.appendChild(path);
+    }
+  })();
+
+  const tiCard = document.getElementById("titanium-card");
+  const gLoupe = document.getElementById("glass-loupe");
+  const lRing = document.getElementById("loupe-ring");
+
+  function updateLoupePos(clientX, clientY) {
+    const r = tiCard.getBoundingClientRect();
+    const x = `${(clientX - r.left).toFixed(1)}px`;
+    const y = `${(clientY - r.top).toFixed(1)}px`;
+    gLoupe.style.setProperty("--lx", x);
+    gLoupe.style.setProperty("--ly", y);
+    lRing.style.setProperty("--lx", x);
+    lRing.style.setProperty("--ly", y);
+  }
+
+  tiCard.addEventListener("pointerenter", (e) => {
+    tiCard.classList.add("loupe-active");
+    updateLoupePos(e.clientX, e.clientY);
+  });
+  tiCard.addEventListener("pointermove", (e) => updateLoupePos(e.clientX, e.clientY));
+  tiCard.addEventListener("pointerleave", () => tiCard.classList.remove("loupe-active"));
+  tiCard.addEventListener("click", () => tiCard.classList.toggle("loupe-active"));
+
+  /* ------------------------------------------------------------------
+   * 6. ACT 06 · DEVELOPER CONSOLE & SPECULAR SHEEN TRACKING
+   * ------------------------------------------------------------------ */
+  function renderCodeTabs() {
+    const wrap = document.getElementById("cw-tabs");
+    wrap.replaceChildren();
+    SNIPPETS.forEach((s, idx) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "cwt-btn" + (idx === activeSnippet ? " active" : "");
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", String(idx === activeSnippet));
+      b.textContent = s.label;
+      b.addEventListener("click", () => {
+        activeSnippet = idx;
+        renderCodeTabs();
+      });
+      wrap.appendChild(b);
+    });
+    document.getElementById("cw-pre").textContent = SNIPPETS[activeSnippet].code;
+  }
+
+  let copyTimeout = 0;
+  document.getElementById("cw-copy").addEventListener("click", () => {
+    const code = SNIPPETS[activeSnippet].code;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).catch(() => {});
+    }
+    const btn = document.getElementById("cw-copy");
+    btn.textContent = COPY[LANG].copiedBtn;
+    clearTimeout(copyTimeout);
+    copyTimeout = window.setTimeout(() => (btn.textContent = COPY[LANG].copyBtn), 1500);
+  });
+
+  // Specular Liquid Glass surface reflection tracking
+  window.addEventListener(
+    "pointermove",
+    (e) => {
+      if (e.pointerType === "touch") return;
+      const surface = e.target.closest(".sheen-surface");
+      if (surface) {
+        const r = surface.getBoundingClientRect();
+        surface.style.setProperty("--gx", `${(e.clientX - r.left).toFixed(1)}px`);
+        surface.style.setProperty("--gy", `${(e.clientY - r.top).toFixed(1)}px`);
+      }
+    },
+    { passive: true }
+  );
+
+  /* ------------------------------------------------------------------
+   * 7. SCROLL CHOREOGRAPHY (Portal Squircle + Horizontal Gallery + Adaptive Dock)
+   * ------------------------------------------------------------------ */
+  const portalBridge = document.getElementById("portal-bridge");
+  const portalCard = document.getElementById("portal-card");
+  const layersSec = document.getElementById("layers");
+  const galleryTrack = document.getElementById("gallery-track");
+  const fiberLit = document.getElementById("fiber-lit");
+  const reelProgress = document.getElementById("reel-progress");
+  const chapters = Array.from(document.querySelectorAll(".chapter[data-chrome-mode]"));
+  const navItems = Array.from(document.querySelectorAll(".dl-item[data-sec]"));
+
+  let fiberLen = 4600;
+  if (fiberLit && fiberLit.getTotalLength) {
+    fiberLen = fiberLit.getTotalLength();
+    fiberLit.style.strokeDasharray = String(fiberLen);
+    fiberLit.style.strokeDashoffset = String(fiberLen);
+  }
+
+  function syncScroll() {
+    // 1. Soft Squircle Portal Expansion (Ceramic -> Titanium)
+    let portalDark = false;
+    if (portalBridge && portalCard && !reducedMotion.matches) {
+      const pr = portalBridge.getBoundingClientRect();
+      const span = Math.max(1, pr.height - window.innerHeight);
+      const p = Math.max(0, Math.min(1, -pr.top / span));
+      const insetY = (1 - p) * 12;
+      const insetX = (1 - p) * 14;
+      const radius = (1 - p) * 44;
+      portalCard.style.clipPath = `inset(${insetY.toFixed(2)}% ${insetX.toFixed(2)}% round ${radius.toFixed(1)}px)`;
+      if (pr.top <= 40 && pr.bottom >= window.innerHeight * 0.4 && p > 0.55) portalDark = true;
+    }
+
+    // 2. Horizontal Liquid Glass Gallery + Self-Drawing Optical Fiber
+    if (layersSec && galleryTrack && window.innerWidth > 780) {
+      const lr = layersSec.getBoundingClientRect();
+      const span = Math.max(1, lr.height - window.innerHeight);
+      const lp = Math.max(0, Math.min(1, -lr.top / span));
+      const maxShift = Math.max(0, galleryTrack.scrollWidth - galleryTrack.parentElement.clientWidth);
+      galleryTrack.style.transform = `translate3d(${(-lp * maxShift).toFixed(1)}px, 0, 0)`;
+
+      if (fiberLit) fiberLit.style.strokeDashoffset = String((fiberLen * (1 - lp)).toFixed(1));
+      if (reelProgress) reelProgress.style.width = `${(lp * 100).toFixed(1)}%`;
+
+      const idx = Math.min(4, Math.floor(lp * 4.999));
+      document.querySelectorAll(".ps-btn").forEach((b, i) => b.classList.toggle("active", i === idx));
+    }
+
+    // 3. Adaptive Light / Smoked-Dark Capsule Navigation & Section Spy
+    let activeChapter = chapters[0];
+    const probe = window.innerHeight * 0.36;
+    for (let i = 0; i < chapters.length; i++) {
+      if (chapters[i].getBoundingClientRect().top <= probe) activeChapter = chapters[i];
+    }
+    if (activeChapter) {
+      const mode = portalDark && activeChapter.id === "hero" ? "dark" : activeChapter.dataset.chromeMode || "light";
+      document.documentElement.dataset.chrome = mode;
+      navItems.forEach((a) => a.classList.toggle("active", a.dataset.sec === activeChapter.id));
+    }
+  }
+
+  document.querySelectorAll(".ps-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.jump) || 0;
+      if (window.innerWidth <= 780) {
+        const cards = galleryTrack.querySelectorAll(".layer-glass");
+        if (cards[idx]) cards[idx].scrollIntoView({ behavior: "smooth", inline: "start", block: "nearest" });
+      } else {
+        const span = Math.max(1, layersSec.offsetHeight - window.innerHeight);
+        window.scrollTo({
+          top: layersSec.offsetTop + (idx / 4) * span,
+          behavior: reducedMotion.matches ? "auto" : "smooth",
+        });
+      }
+    });
+  });
+
+  /* ------------------------------------------------------------------
+   * 8. LANGUAGE CAPSULE & ANIMATION LOOP
+   * ------------------------------------------------------------------ */
+  function setLanguage(next) {
+    LANG = next === "zh" ? "zh" : "en";
+    document.documentElement.lang = LANG === "zh" ? "zh-CN" : "en";
+    document.getElementById("lang-capsule").classList.toggle("zh", LANG === "zh");
+
+    document.querySelectorAll(".lc-btn").forEach((b) => {
+      const act = b.dataset.lang === LANG;
+      b.classList.toggle("active", act);
+      b.setAttribute("aria-pressed", String(act));
+    });
+
+    const dict = COPY[LANG];
+    document.querySelectorAll("[data-i]").forEach((el) => {
+      const k = el.dataset.i;
+      if (Object.prototype.hasOwnProperty.call(dict, k)) el.textContent = dict[k];
+    });
+
+    setFocusedState(focused);
+    renderBenchmarkBars();
+    updateShieldCopy(activeVec);
+    renderCodeTabs();
+
+    try {
+      localStorage.setItem("nc-v5-lang", LANG);
+    } catch (_) {}
+  }
+
+  document.querySelectorAll(".lc-btn").forEach((b) => b.addEventListener("click", () => setLanguage(b.dataset.lang)));
+
+  let lastFrame = performance.now();
+  const bootTime = lastFrame;
+  function tick(now) {
+    const dt = Math.min(0.032, Math.max(0.001, (now - lastFrame) / 1000));
+    lastFrame = now;
+    if (!document.hidden) {
+      stepSilkPhysics(dt, (now - bootTime) / 1000);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  window.addEventListener("scroll", syncScroll, { passive: true });
+  window.addEventListener("resize", syncScroll, { passive: true });
+
+  // Bootstrap
+  let saved = "en";
+  try {
+    saved =
+      localStorage.getItem("nc-v5-lang") || ((navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en");
+  } catch (_) {}
+  setLanguage(saved);
+  syncScroll();
+  requestAnimationFrame(tick);
+})();
