@@ -67,15 +67,21 @@ zero-dependency Node.js implementation in `sdk_js/neuralclear_v1.mjs` provide
   Bi-directional Python↔Node.js HTTP `1.0` collaboration, dropped-message
   idempotent recovery (`X-NeuralClear-Retry: idempotent`), compatible error
   codes, and cross-language `escrow_v1.json` receipt verification.
+- **V1.1 Pure Substrate Acceleration** (`neuralclear/{protocol,discovery,collaboration,trust,commerce,adapters}`):
+  3-Tier Progressive Capability Disclosure (`ETag`/`304`), real MCP JSON-RPC 2.0
+  stdio tool bridge, fan-out `SharedContextVault` (`nc-grant:v1` scoped delta
+  sync across Python and Node.js), and persistent HTTP/1.1 Keep-Alive + SSE
+  `AgentSession` channels with hash-chained multi-task netted settlement.
 
 ```sh
 python3 examples/agent_handoff_http.py --editor 18864:qwen3-4b --writer 18865:other-model
+python3 -B benchmarks/run_four_way_benchmark.py
 python3 -B -m unittest discover -v
 node tests/conformance/handoff_v06_node.mjs --vectors tests/fixtures/handoff_v06.json
 node sdk_js/neuralclear_v1.mjs --verify-escrow-vectors tests/fixtures/escrow_v1.json
 ```
 
-[Vision](VISION.md) · [Architecture](ARCHITECTURE.md) · [Wire specification](SPEC.md) · [Roadmap](ROADMAP.md) · [V1.0 Conformance & Security Review](docs/v1-conformance-and-security-audit.md)
+[Vision](VISION.md) · [Architecture](ARCHITECTURE.md) · [Wire specification](SPEC.md) · [Roadmap](ROADMAP.md) · [V1.0 Conformance & Security Review](docs/v1-conformance-and-security-audit.md) · [4-Way Substrate Benchmark](docs/benchmark-four-way-substrate.md)
 
 ## Optional commerce
 
@@ -248,9 +254,9 @@ NeuralClear is intended to compose with these protocols, not replace them.
 
 ## Current Status
 
-Current stage: V1.0 multi-language reference candidate (`1.0-rc1`: V0.5–V1.0 Handoff transport, Ed25519 identity/resumption, bounded delegation, optional `StrictEscrowLedger` binding, and Python + Node.js reference implementations complete).
+Current stage: V1.1 pure inter-agent substrate (`1.1-rc1`: V0.5–V1.1 Handoff transport, Ed25519 identity/resumption, bounded delegation, 3-tier progressive disclosure, real MCP JSON-RPC bridge, fan-out `SharedContextVault`, persistent Keep-Alive SSE session netting, and Python + Node.js reference implementations complete).
 
-Next milestone: External unrelated-team conformance sign-off, third-party security review, and separate **The One** personal AI OS project ([VISION.md](VISION.md)).
+Next milestone: External unrelated-team conformance sign-off and third-party cryptographic/security review ([VISION.md](VISION.md)).
 
 Reference implementation only. Not a licensed custodian or production financial clearinghouse.
 

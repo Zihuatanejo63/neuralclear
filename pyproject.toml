@@ -16,4 +16,4 @@ http = [
 line-length = 100
 
 [tool.setuptools.packages.find]
-include = ["neuralclear", "server", "client"]
+include = ["neuralclear*", "server*", "client*"]

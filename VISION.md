@@ -1,85 +1,90 @@
-# NeuralClear Vision: The Open Protocol for the Internet of Agents
+# NeuralClear Vision: The Open Underlying Protocol for the Internet of Agents
 
-> **Mission**: *To enable any agent, anywhere, to communicate, collaborate, and exchange value with any other agent.*
+> **Mission**: *To enable any agent, anywhere, to discover, communicate, share bounded context, collaborate, and optionally clear value with any other agent—without sharing a vendor, model, or runtime.*
 
-Status: Strategic charter & protocol architecture guide (aligned with `codex-local-rounds-2026-10-22`).
-
----
-
-## 1. Three Eras of Computing & Interaction
-
-1. **PC Era (`Human → OS → Software → Task`)**: Humans learn software interfaces and manually orchestrate files and tools.
-2. **Mobile Internet Era (`Human → Phone → App → Service → Task`)**: Humans search for and switch across isolated application silos.
-3. **AI-Native Era (`Human → The One → Agent Network → Task`)**: Humans express intent in natural language; personal intelligence coordinates specialized agents across organizations, while software and services operate behind the scenes. Apps do not necessarily vanish, but they cease to be the mandatory primary entry point for human interaction.
+Status: Pure inter-agent infrastructure charter (aligned with `codex-local-rounds-2026-10-22`).
 
 ---
 
-## 2. Two Distinct Layers: NeuralClear vs. The One
+## 1. Why Agents Need an HTTP-Grade Underlying Substrate
 
-NeuralClear and **The One** are intentionally separated into two distinct layers and repositories:
+Today, many agents collaborate by imitating human computer operation (`observe screen → parse DOM/pixels → click/type → wait for render → re-screenshot`), or by forcing humans to manually copy chat logs, re-upload files, and re-explain permissions across isolated AI platforms.
+
+As models grow stronger, natural language and multimodal representations replace brittle prompt DSLs—**intelligence needs fewer rules to express intent, while cross-boundary collaboration still requires strict, deterministic rules for trust and execution**:
+
+| Concern | Governed By | Principle |
+| --- | --- | --- |
+| Intent, reasoning, decomposition, and creative synthesis | **Agent Models** | *Content may be fluid (natural language, files, code, 3D scenes, or future latent states).* |
+| Identity, discovery, session order, context permissions, delegation bounds, delivery evidence, and clearing | **NeuralClear Protocol** | *Authority, boundaries, and state transitions must be deterministic and verified in code.* |
+
+**Strict Scope Boundary (Pure Underlying Infrastructure)**:
+NeuralClear is **exclusively** the underlying inter-agent protocol and clearing substrate—analogous to **TCP/IP + HTTP + TLS**, never a consumer AI operating system, browser, or end-user super-app. By refusing to build a competing human-facing entry point, NeuralClear remains strictly vendor-neutral so any personal assistant, enterprise orchestrator, CLI coding agent, or robotics runtime can adopt it as common infrastructure.
+
+---
+
+## 2. Five-Layer Protocol Stack (Modular & Opt-In)
+
+Every layer in NeuralClear is independently usable. Free tasks never touch a ledger; public capability lookups never require heavy ceremony; high-trust or commercial tasks progressively activate cryptographic guards:
 
 ```text
-                       Human
-                         │
-              Natural-Language Intent
-                         │
-                    ┌─────────┐
-                    │ The One │   (Future separate project: Personal AI OS)
-                    └─────────┘
-                         │
-            Intent · Memory · Authorization
-                         │
-══════════════════════════════════════════════════════════
-                    NeuralClear
-       The Open Protocol for the Internet of Agents
-══════════════════════════════════════════════════════════
-        │                 │                 │
-     Agent A           Agent B           Agent C
-   (Analytics)       (Design/Legal)    (Supply/Ops)
+                    External Caller / Host Runtimes
+        (Personal Agents · Enterprise Gateways · CLI Tools · Robotics)
+                                   │
+═══════════════════════════════════╪═══════════════════════════════════
+  L5  Commerce (Optional)          │  Quote · Hash-Chained Metering ·
+                                   │  Session Netting · Escrow · Dispute
+───────────────────────────────────┼───────────────────────────────────
+  L4  Trust & Authority            │  Ed25519 Identity · ContextGrant ·
+                                   │  Delegation Chains · Signed Receipts
+───────────────────────────────────┼───────────────────────────────────
+  L3  Collaboration                │  Bilateral Handoff · Persistent
+                                   │  Sessions · Async/SSE · Fan-Out DAG
+───────────────────────────────────┼───────────────────────────────────
+  L2  Context & Progressive Schema │  SharedContextVault · SHA-256 Deltas
+                                   │  · 3-Tier Progressive Disclosure
+───────────────────────────────────┼───────────────────────────────────
+  L1  Connectivity & Adapters      │  HTTP Keep-Alive · Stdio Pipes ·
+                                   │  A2A Agent Cards · MCP JSON-RPC
+═══════════════════════════════════╧═══════════════════════════════════
 ```
 
-| Dimension | NeuralClear (This Repository) | The One (Future Separate Project) |
+---
+
+## 3. Five Mechanisms That Make Inter-Agent Collaboration Fast
+
+Speed in an agent network comes from eliminating redundant inference, redundant context copies, and redundant handshakes—not from moving a virtual mouse faster:
+
+1. **Native Machine Discovery (`/.well-known/`)**: Every agent endpoint exposes machine-readable descriptors compatible with A2A Agent Cards, declaring endpoints, supported profiles, modalities, auth schemes, and explicit operational limits.
+2. **Progressive Capability Disclosure**: Instead of stuffing hundreds of tool schemas into model context before a conversation starts, peers inspect a compact summary (`Tier 0`), match domains in natural language (`Tier 1`), and pull exact input/output schemas (`Tier 2` with `ETag` / `304` caching) only when invoking a specific capability.
+3. **Fan-Out Shared Context Graph (`Context → B / C / D`)**: Instead of transmitting the entire project repeatedly to every specialist agent, an orchestrator stores content-addressed project state once in a `SharedContextVault` and issues short-lived, revocable, least-privilege `ContextGrant` tokens (`nc-grant:v1`) so each peer pulls only its authorized keys and incremental `since_revision` deltas.
+4. **Persistent Session Channels & Real-Time Streaming**: Peers authenticate and negotiate once, reuse a persistent `AgentSession` across `Task 001 … Task N`, stream live execution milestones over Server-Sent Events (`text/event-stream` with `Last-Event-ID` recovery), and settle accumulated hash-chained usage net once at session close.
+5. **Lock-Free Parallel Coordination**: Multi-agent fan-out executes concurrently without holding caller or tenant locks across remote network I/O, isolating slow or failing peers with deterministic timeouts and attenuated `DelegationGrant` chains.
+
+---
+
+## 4. Seven Foundational Capabilities & Five Agnostic Principles
+
+| Capability | Question Answered | NeuralClear Substrate |
 | --- | --- | --- |
-| **Role** | Open foundational protocol | AI-native personal operating system |
-| **Audience** | Agents, runtimes, and developers | End users |
-| **Core Focus** | Connection, context handoff, delegation, trust, clearing | Intent understanding, personal memory, human-in-the-loop decisions |
-| **Form** | Open specification, wire profiles, verifiers, and SDKs | Personal intelligence entry point |
-| **Internet Analogy** | HTTP / TCP-IP | Web Browser / Operating System |
+| **1. Identity** | *Who are you?* | Domain-separated Ed25519 key bindings (`public_identity_verified: false` without external PKI) |
+| **2. Discovery** | *How do I find and understand you?* | `/.well-known/neuralclear/handoff.json`, A2A Agent Card mapping, and 3-tier progressive disclosure |
+| **3. Communication** | *How do we coordinate turns?* | `neuralclear-handoff-v1` state machine, `406` no-downgrade negotiation, persistent HTTP + SSE streams |
+| **4. Context** | *How do we share working state safely?* | `ContextPolicy`, `ArtifactRef`, and fan-out `SharedContextVault` with revocable `nc-grant:v1` deltas |
+| **5. Delegation** | *What are you authorized to do?* | Monotonically attenuated `DelegationGrant` chains and owner-signed `SpendingMandate` budgets |
+| **6. Trust** | *How do we prove what was delivered?* | Ed25519 delivery digests, hash-chained metering, Merkle proofs, `k-of-n` dispute records, offline verifiers |
+| **7. Settlement** | *How do we clear value?* | Optional zero-sum credits, `StrictEscrowLedger` session netting, and rail adapters (Stripe / x402 ports) |
 
-Multiple companies and open-source communities will build their own personal AI operating systems. Without an open, vendor-neutral protocol connecting them, users would merely trade App silos for AI silos. **Build NeuralClear first so heterogeneous agents can connect and collaborate safely; build The One afterward on top of NeuralClear.**
-
----
-
-## 3. Seven Foundational Capabilities of NeuralClear
-
-The first six capabilities enable an open **collaboration network**; the seventh enables an optional **agent economy**:
-
-| Capability | Purpose | Protocol Substrates in NeuralClear |
-| --- | --- | --- |
-| **1. Identity** | *Who are you?* | Cryptographic key bindings (`Ed25519`), peer-bound credentials, explicit separation between key possession and real-world operator endorsement |
-| **2. Discovery** | *How to find you?* | Discoverable descriptors (`/.well-known/neuralclear/handoff.json`, agent manifests, A2A Agent Card mapping) advertising endpoints, profiles, modalities, auth, and limits |
-| **3. Communication** | *How to talk with you?* | Bilateral turn state machine (`neuralclear-handoff-v1`), capability/version negotiation without silent downgrade, synchronous and asynchronous/resumable transports |
-| **4. Context** | *How to share working state?* | Code-enforced `ContextPolicy` per-peer allowlists, revocation, versioned snapshots/deltas, and content-addressed SHA-256 `ArtifactRef` transfers |
-| **5. Delegation** | *How to authorize work on my behalf?* | Bounded multi-hop task delegation (`max_depth`, deadlines, scoped disclosure) and owner-signed `SpendingMandate` limits with human approval gates |
-| **6. Trust** | *How to verify what happened?* | Signed result digests, hash-chained metering, Merkle inclusion proofs, `k-of-n` evidence-bound dispute decisions, and offline verifier (`neuralclear.verify`) |
-| **7. Settlement** | *How to clear created value?* | Optional zero-sum clearing and `StrictEscrowLedger` + rail adapters (credits, Stripe, x402/stablecoin ports); free collaboration never requires a ledger |
+Every protocol decision is tested against five long-term invariants—*if future models are 100× or 10,000× more capable, does this substrate stay useful without getting in their way?*
+1. **Language Agnostic**: Any human language, code, structured data, or multimodal payload.
+2. **Model Agnostic**: Zero assumptions about model weights, vendors, tokenizers, or hidden chain-of-thought.
+3. **Platform Agnostic**: Runs identically over stdio pipes, localhost sockets, enterprise gateways, or cross-cloud HTTP.
+4. **Payment Agnostic**: Collaboration works for free with zero ledger; paid flows decouple clearing semantics from specific payment rails.
+5. **Intelligence Agnostic**: Protocol code governs boundaries, permissions, state, and cryptographic evidence—never how agents think.
 
 ---
 
-## 4. Five Long-Term Design Principles
+## 5. Ecosystem Composition & Ground-Truth Boundaries
 
-Every protocol change is tested against a single question: *If future models become 100× or 10,000× more capable than today's models, does this protocol remain useful without getting in their way?*
-
-1. **Language Agnostic**: Natural language (in any human language) and multimodal artifacts are first-class content; no brittle machine-prompt DSLs are imposed.
-2. **Model Agnostic**: Independent of model architecture, vendor, context window, or reasoning format.
-3. **Platform Agnostic**: Runs over standard pipes, HTTP, or peer overlays across any OS, cloud, or edge runtime.
-4. **Payment Agnostic**: Commercial clearing is strictly optional and decoupled from specific currencies, banks, or blockchains.
-5. **Intelligence Agnostic**: Deterministic code governs only **identity, addressing, sequencing, permissions, resource limits, cryptographic evidence, and value transfer**—never how intelligence thinks. As agents evolve from plain text to compressed latent states or shared world models, peers negotiate new `modalities` inside the same deterministic envelope.
-
----
-
-## 5. Ecosystem Interoperability & Ground-Truth Boundaries
-
-- **Compose, do not duplicate**: Interoperate with **A2A** for discovery/task envelopes, **MCP** for agent-to-tool access behind a peer, **AP2**-style patterns for bounded mandates, and **x402 / Stripe / payment channels** for value rails.
-- **Authority lives in code, never in prose**: Peer text, URLs, and self-asserted identities are untrusted data. Accepting a handoff draft never by itself authorizes spending, signs a contract, publishes externally, or releases escrow; irreversible actions require explicit cryptographic authorization or human-in-the-loop confirmation.
-- **Honest engineering status**: NeuralClear is an open protocol and clearing-semantics engine, not a licensed custodian, money transmitter, or regulated financial clearinghouse. Custody and compliance belong to licensed partners.
+- **Compose with open standards**: Interoperate with **A2A** for discovery and task envelopes, bridge **MCP** JSON-RPC servers behind policy-guarded agent capabilities, align with **AP2**-style bounded mandates, and plug into **Stripe / x402** payment rails.
+- **Authority lives in code, never in prose**: Peer text, URLs, and self-declared identities are untrusted input. Conversational `"accept"` never authorizes spending, signs a legal agreement, publishes externally, or releases escrow.
+- **Honest engineering status**: NeuralClear is an open protocol specification, reference engine (Python + Node.js), and offline verifier—not a licensed custodian, money transmitter, or regulated clearinghouse. Custody and financial compliance belong to licensed partners.

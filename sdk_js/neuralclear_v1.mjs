@@ -1050,8 +1050,9 @@ function rawHttp(method, urlStr, headers = {}, body = null) {
     const url = new URL(urlStr);
     const hdrs = { ...headers };
     if (body !== null) hdrs["Content-Length"] = String(body.length);
+    const fullPath = url.pathname + (url.search || "");
     const req = http.request(
-      { hostname: url.hostname, port: url.port, path: url.pathname, method, headers: hdrs },
+      { hostname: url.hostname, port: url.port, path: fullPath, method, headers: hdrs },
       (res) => {
         const chunks = [];
         res.on("data", (c) => chunks.push(c));
@@ -1062,6 +1063,110 @@ function rawHttp(method, urlStr, headers = {}, body = null) {
     if (body !== null) req.write(body);
     req.end();
   });
+}
+
+export function parseArtifactRef(value, maxBytes = 1048576) {
+  if (typeof value !== "string" || !value.startsWith(ARTIFACT_PREFIX)) {
+    throw new ProtocolError("INVALID_ARTIFACT_REF", "missing nc-artifact:v1: prefix", 400);
+  }
+  const parts = value.slice(ARTIFACT_PREFIX.length).split(";");
+  if (parts.length !== 4) {
+    throw new ProtocolError("INVALID_ARTIFACT_REF", "expected 4 artifact fields", 400);
+  }
+  const order = ["id", "sha256", "size", "type"];
+  const out = {};
+  for (let i = 0; i < 4; i++) {
+    const eq = parts[i].indexOf("=");
+    if (eq <= 0) throw new ProtocolError("INVALID_ARTIFACT_REF", "malformed attribute", 400);
+    const k = parts[i].slice(0, eq);
+    const v = parts[i].slice(eq + 1);
+    if (k !== order[i] || !v) throw new ProtocolError("INVALID_ARTIFACT_REF", "bad attribute order", 400);
+    out[k] = v;
+  }
+  if (!ID_RE.test(out.id) || !SHA256_RE.test(out.sha256) || !/^\d+$/.test(out.size) || !MEDIA_RE.test(out.type)) {
+    throw new ProtocolError("INVALID_ARTIFACT_REF", "invalid artifact field values", 400);
+  }
+  const size = Number(out.size);
+  if (size <= 0 || size > maxBytes) {
+    throw new ProtocolError("INVALID_ARTIFACT_REF", "artifact size out of bounds", 400);
+  }
+  return { id: out.id, sha256: out.sha256, size, type: out.type };
+}
+
+export function encodeGrantHeader(grantObj) {
+  const raw = canonicalAscii(grantObj);
+  return "nc-grant:v1:" + raw.toString("base64url");
+}
+
+export function verifyContextGrant(grantObj, expectedVaultId, expectedGrantee, trustedIssuerKeys, nowSec = Math.floor(Date.now() / 1000)) {
+  if (!grantObj || grantObj.profile !== HANDOFF_PROFILE || grantObj.algorithm !== "Ed25519") {
+    throw new ProtocolError("INVALID_GRANT", "invalid ContextGrant envelope", 403);
+  }
+  if (grantObj.vault_id !== expectedVaultId || grantObj.grantee !== expectedGrantee) {
+    throw new ProtocolError("UNAUTHORIZED_CONTEXT", "grant vault or grantee mismatch", 403);
+  }
+  if (typeof grantObj.expires_at !== "number" || nowSec >= grantObj.expires_at) {
+    throw new ProtocolError("GRANT_EXPIRED", "ContextGrant expired", 403);
+  }
+  const issuerKeys = trustedIssuerKeys[grantObj.issuer] || {};
+  const pub = issuerKeys[grantObj.key_id];
+  if (!pub) throw new ProtocolError("INVALID_GRANT", "unknown grant issuer key", 403);
+  verifyDomainSignature(grantObj, { [grantObj.key_id]: ["Ed25519", pub] }, "context-grant");
+  return true;
+}
+
+export class NodeSharedContextClient {
+  constructor({ baseUrl, vaultId, peerId, keyId, seed32, grant }) {
+    this.baseUrl = baseUrl.replace(/\/+$/, "");
+    this.vaultId = vaultId;
+    this.peerId = peerId;
+    this.keyId = keyId;
+    this.seed32 = seed32;
+    this.grant = grant;
+    this.grantHeader = encodeGrantHeader(grant);
+    this.localRevision = 0;
+    this.entries = {};
+    this.artifacts = {};
+  }
+
+  async syncDelta() {
+    const path = `/neuralclear/context/${this.vaultId}/slice?since_revision=${this.localRevision}`;
+    const res = await rawHttp("GET", `${this.baseUrl}${path}`, {
+      ...signHttpRequest(this.peerId, this.keyId, this.seed32, "GET", path, "1.0", Buffer.alloc(0)),
+      "X-NeuralClear-Profile": HANDOFF_PROFILE,
+      "X-NeuralClear-Version": "1.0",
+      "X-NeuralClear-Context-Grant": this.grantHeader,
+    });
+    if (res.status !== 200) {
+      const errDoc = JSON.parse(res.body.toString("utf-8"));
+      throw new ProtocolError(errDoc.error.code, errDoc.error.detail, res.status);
+    }
+    const doc = JSON.parse(res.body.toString("utf-8"));
+    Object.assign(this.entries, doc.entries || {});
+    Object.assign(this.artifacts, doc.artifacts || {});
+    this.localRevision = doc.revision;
+    return doc;
+  }
+
+  async fetchArtifact(artifactRefStr) {
+    const ref = parseArtifactRef(artifactRefStr, 16 * 1024 * 1024);
+    const path = `/neuralclear/context/${this.vaultId}/artifacts/${ref.sha256}`;
+    const res = await rawHttp("GET", `${this.baseUrl}${path}`, {
+      ...signHttpRequest(this.peerId, this.keyId, this.seed32, "GET", path, "1.0", Buffer.alloc(0)),
+      "X-NeuralClear-Profile": HANDOFF_PROFILE,
+      "X-NeuralClear-Version": "1.0",
+      "X-NeuralClear-Context-Grant": this.grantHeader,
+    });
+    if (res.status !== 200) {
+      const errDoc = JSON.parse(res.body.toString("utf-8"));
+      throw new ProtocolError(errDoc.error.code, errDoc.error.detail, res.status);
+    }
+    const actualSha = crypto.createHash("sha256").update(res.body).digest("hex");
+    if (res.body.length !== ref.size || actualSha !== ref.sha256) {
+      throw new ProtocolError("ARTIFACT_DIGEST_MISMATCH", "SHA-256 mismatch on shared context artifact", 400);
+    }
+    return res.body;
+  }
 }
 
 async function runCli() {
@@ -1086,6 +1191,43 @@ async function runCli() {
       count++;
     }
     console.log(`ESCROW_VECTORS_OK cases=${count}`);
+    return;
+  }
+
+  if (args[0] === "--shared-context-client" && args[1]) {
+    const cfg = JSON.parse(fs.readFileSync(args[1], "utf-8"));
+    const issuerPub = Buffer.from(cfg.issuer_pub_hex, "hex");
+    verifyContextGrant(
+      cfg.grant,
+      cfg.vault_id,
+      cfg.peer_id,
+      { [cfg.issuer_id]: { [cfg.issuer_key_id]: issuerPub } },
+      cfg.now_sec
+    );
+    const client = new NodeSharedContextClient({
+      baseUrl: cfg.base_url,
+      vaultId: cfg.vault_id,
+      peerId: cfg.peer_id,
+      keyId: cfg.key_id,
+      seed32: Buffer.from(cfg.seed_hex, "hex"),
+      grant: cfg.grant,
+    });
+    const first = await client.syncDelta();
+    let artText = null;
+    if (cfg.artifact_id && client.artifacts[cfg.artifact_id]) {
+      const buf = await client.fetchArtifact(client.artifacts[cfg.artifact_id]);
+      artText = buf.toString("utf-8");
+    }
+    const second = await client.syncDelta();
+    console.log(
+      JSON.stringify({
+        ok: true,
+        revision: client.localRevision,
+        entries: client.entries,
+        artifact_text: artText,
+        second_unchanged: second.unchanged,
+      })
+    );
     return;
   }
 

@@ -1,11 +1,11 @@
 # NeuralClear roadmap
 
-Milestones are acceptance gates, not promises of commercial custody. The
-personal AI OS (**The One**, see [VISION.md](VISION.md)) remains a separate
-future project outside this repository. Every non-commercial interaction works
-without a ledger.
+Milestones are engineering acceptance gates for the **underlying inter-agent
+protocol and clearing substrate** ([VISION.md](VISION.md)), not promises of
+licensed financial custody or end-user operating systems. Every non-commercial
+interaction works without a ledger.
 
-## Existing foundation (0.1-0.4 workstreams — preserved)
+## Existing foundation (0.1–0.4 workstreams — preserved)
 
 Python SDK, HTTP sandbox (`server/app.py`), registry, SQLite, CLI, dashboard,
 credits, signed mandates, `neuralclear-escrow-v1` fixtures, Stripe test-mode
@@ -58,8 +58,34 @@ channel adapter, and independent offline verifier (`neuralclear.verify`).
   responses without duplicate model execution, proving an identical 8-case
   error matrix, and verifying all frozen `escrow_v1.json` vectors
   (`tests/test_handoff_v10.py`, [audit report](docs/v1-conformance-and-security-audit.md)).
-- **External governance gates before removing `experimental: true`**:
-  1. Conformance validation by an unrelated external team from `SPEC.md` alone.
-  2. External third-party cryptographic/security review and constant-time key
-     backends for production deployments.
-  3. Licensed custody/compliance partners for any real-money settlement rail.
+
+## 1.1 / Pure Inter-Agent Substrate Acceleration & Benchmarks (completed in repo)
+
+- **L1–L5 Layered Subpackage Facade**: Clean `neuralclear.{protocol,discovery,collaboration,trust,commerce,adapters}`
+  boundaries preserving 100% legacy top-level imports.
+- **3-Tier Progressive Capability Disclosure & Real MCP Bridge**
+  (`neuralclear/progressive_discovery.py`, `neuralclear/adapters/mcp.py`):
+  Compact `< 400 B` Tier 0 summaries, Tier 1 natural-language domain matching,
+  Tier 2 `ETag`/`304` cached Ed25519-signed schemas, and a real subprocess MCP
+  JSON-RPC 2.0 stdio client/server adapter guarded by allowlists and
+  `DelegationGrant` chains.
+- **Fan-Out Shared Context Graph (`Context → B / C / D`)**
+  (`neuralclear/shared_context.py`, `sdk_js/neuralclear_v1.mjs`):
+  Content-addressed `SharedContextVault` with peer-bound, short-lived,
+  revocable `ContextGrant` tokens (`nc-grant:v1`), `since_revision` delta
+  pulls, optimistic-locked peer delta proposals, and Python↔Node.js interop.
+- **Persistent Keep-Alive SSE Sessions & Multi-Task Netted Clearing**
+  (`neuralclear/persistent_session.py`): Single-handshake HTTP/1.1 Keep-Alive
+  channels, `text/event-stream` progress streaming with `Last-Event-ID` replay,
+  and hash-chained N-task metering settled net once at session close.
+- **Four-Way Empirical Benchmark** (`benchmarks/run_four_way_benchmark.py`,
+  [benchmark report](docs/benchmark-four-way-substrate.md)): Reproducible
+  loopback HTTP comparison across UI polling, stateless full-schema API, plain
+  bilateral A2A, and NeuralClear substrate (`tests/test_substrate_v11.py`).
+
+## External governance gates before removing `experimental: true`
+
+1. Conformance validation by an unrelated external team from `SPEC.md` alone.
+2. External third-party cryptographic/security review and constant-time key
+   backends (`cryptography` / HSM) for production internet deployments.
+3. Licensed custody/compliance partners for any real-money settlement rail.

@@ -107,6 +107,28 @@ modifying legacy `server/app.py` routes.
    Ed25519 delivery digests (`NeuralClear/result/v1\n`) in `StrictEscrowLedger`,
    and produce receipts verifiable offline via `python3 -m neuralclear.verify`
    and `sdk_js/neuralclear_v1.mjs`. See [V1.0 Conformance & Security Review](docs/v1-conformance-and-security-audit.md).
+6. **Substrate acceleration extensions: Progressive Disclosure, SharedContextVault, MCP bridge & Persistent SSE Netting (v1.1 candidate)**:
+   - **3-Tier Progressive Disclosure (`neuralclear/progressive_discovery.py`)**:
+     `GET /.well-known/neuralclear/handoff.json?view=summary` serves a compact
+     Tier 0 card; `GET /.well-known/neuralclear/capabilities?domain=<d>&q=<q>`
+     serves Tier 1 summaries without JSON Schemas; `GET /.well-known/neuralclear/capabilities/{id}`
+     serves Tier 2 schemas signed under `NeuralClear/capability-schema/v1\n`
+     with `ETag` / `If-None-Match` (`304 Not Modified`) caching. `neuralclear/adapters/mcp.py`
+     bridges allowlisted MCP JSON-RPC 2.0 stdio tools into Tier 2 capabilities
+     behind `DelegationGrant` argument checks.
+   - **Fan-Out Shared Context Graph (`neuralclear/shared_context.py`, `sdk_js/neuralclear_v1.mjs`)**:
+     `X-NeuralClear-Context-Grant: nc-grant:v1:<base64url>` carries an Ed25519
+     grant (`NeuralClear/context-grant/v1\n`) bound to `(vault_id, grantee, allowed_keys, allowed_artifacts, access, expires_at)`.
+     Vault endpoints (`/neuralclear/context/{vault_id}/slice?since_revision=N`,
+     `/artifacts/{sha256}`, `/deltas`) require both caller Ed25519 request
+     authentication and a valid unrevoked grant (`403 UNAUTHORIZED_CONTEXT` /
+     `GRANT_EXPIRED` / `GRANT_REVOKED`; `409 STALE_CONTEXT_VERSION` on stale
+     delta proposals signed under `NeuralClear/context-delta/v1\n`).
+   - **Persistent Keep-Alive SSE Sessions & Netted Clearing (`neuralclear/persistent_session.py`)**:
+     `/neuralclear/persistent/sessions` reuses HTTP/1.1 Keep-Alive sockets across
+     `Task 1 … Task N`, streams `text/event-stream` updates replayable via
+     `Last-Event-ID`, appends verified per-task deliveries (`NeuralClear/result/v1\n`)
+     to a single `StrictEscrowLedger` hash chain, and settles net once on `/close`.
 
 ### Commerce scope
 

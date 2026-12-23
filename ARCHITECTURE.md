@@ -1,51 +1,53 @@
-# NeuralClear: work first, commerce by agreement
+# NeuralClear Architecture: Pure Inter-Agent Protocol & Substrate
 
-An agent should be able to ask a peer to continue a job without installing
-its software, sharing a full transcript, or opening an account. Natural
-language carries purpose. Deterministic code constrains what a message can do.
-See [VISION.md](VISION.md) for the strategic separation between **NeuralClear**
-(the open Internet-of-Agents protocol) and **The One** (a future separate AI OS).
+An agent should be able to discover, delegate to, share bounded context with,
+and optionally settle value with a peer without installing its software,
+copying a full chat transcript, or belonging to the same vendor ecosystem.
+Natural language and multimodal artifacts carry intent; deterministic code
+enforces boundaries, permissions, state transitions, and cryptographic evidence.
 
-## Boundaries
+NeuralClear is strictly an **underlying inter-agent protocol and clearing
+substrate** (analogous to TCP/IP + HTTP + TLS). Human-facing entry points,
+personal assistants, CLI agents, and enterprise orchestrators remain external
+caller runtimes outside this repository; see [VISION.md](VISION.md).
 
-| Boundary | Reference implementation | What crosses it |
+## Five-Layer Modular Architecture
+
+Each layer can be adopted independently without pulling in higher layers:
+
+| Layer | Subpackage & Core Modules | Responsibilities & Wire Boundaries |
 | --- | --- | --- |
-| Application / model | `examples/agent_handoff.py`, `examples/agent_handoff_http.py` | Selected facts, natural language, and verified artifact digests; no model-specific tokens on the wire |
-| Collaboration state | `neuralclear/handoff.py`, `sdk_js/neuralclear_v1.mjs` | Ordered, addressed JSONL turns (`handoff`, `question`, `answer`, `deliver`, `revise`, `accept`, `cancel`) |
-| Identity & resumption | `neuralclear/handoff_resumable.py` | Ed25519 request signatures (`NeuralClear/handoff-auth/v1`), hash-chained session logs, versioned `ContextSnapshot` digests, and dropped-message recovery |
-| Context & delegation guard | `ContextPolicy`, `ArtifactStore`, `neuralclear/handoff_delegation.py` | Per-peer key/artifact allowlists, revocation, SHA-256 `ArtifactRef` checks, Ed25519 attenuated multi-hop delegation chains, and lock-free fan-out |
-| Transport & discovery | `neuralclear/handoff_transport.py`, `sdk_js/neuralclear_v1.mjs` | Local pipes or peer-authenticated HTTP (`0.6`, `0.7`, `1.0`), A2A Agent Card mapping, and `406` no-downgrade negotiation |
-| Commercial bridge (optional) | `neuralclear/handoff_commerce.py`, `mandates.py`, `strict_escrow.py` | 1-to-1 signed `(transaction_id, session_id, mandate_id)` binding and Ed25519 delivery byte verification |
-| Accounting & verification | `core.py`, `sdk.py`, `journal.py`, `verify.py`, `sdk_js/neuralclear_v1.mjs` | Zero-sum credits or opt-in signed escrow receipts verified offline across Python and Node.js |
-| External funding (optional) | `stripe_channel.py` | Explicit processor operations, never an implication of handoff acceptance |
+| **L1 Connectivity & Adapters** | `neuralclear/protocol`, `neuralclear/adapters` (`handoff_transport.py`, `adapters/mcp.py`, `sdk_js/neuralclear_v1.mjs`) | Stdio pipes, Ed25519-authenticated HTTP (`0.6`, `0.7`, `1.0`), HTTP/1.1 Keep-Alive sockets, `406` no-downgrade negotiation, A2A Agent Card mapping, and real MCP JSON-RPC 2.0 stdio bridging |
+| **L2 Context & Progressive Schema** | `neuralclear/discovery`, `neuralclear/protocol` (`progressive_discovery.py`, `shared_context.py`) | 3-Tier Progressive Capability Disclosure (`Tier 0` summary, `Tier 1` domain search, `Tier 2` ETag/304 signed schemas), URL-free SHA-256 `ArtifactRef`, and fan-out `SharedContextVault` delta sync |
+| **L3 Collaboration** | `neuralclear/collaboration` (`handoff.py`, `handoff_resumable.py`, `handoff_delegation.py`, `persistent_session.py`) | 7-kind bilateral turn state machine, crash-safe `ResumableSessionStore`, dropped-message recovery, lock-free multi-peer fan-out, and persistent Keep-Alive + SSE (`Last-Event-ID`) `AgentSession` channels |
+| **L4 Trust & Authority** | `neuralclear/trust` (`ed25519.py`, `mandates.py`, `merkle.py`, `verify.py`) | Domain-separated Ed25519 signatures, peer-bound revocable `ContextGrant` (`nc-grant:v1`), monotonically attenuated `DelegationGrant` chains, `SpendingMandate`, Merkle proofs, and offline verifiers |
+| **L5 Commerce (Optional)** | `neuralclear/commerce` (`core.py`, `escrow.py`, `strict_escrow.py`, `handoff_commerce.py`, `clearing.py`, `stripe_channel.py`) | Zero-sum credits, opt-in `StrictEscrowLedger`, hash-chained multi-task session netting, `k-of-n` evidence-bound dispute resolution, and external processor ports |
 
-Existing SDK entry points and legacy `server/app.py` routes stay unchanged.
-All handoff modules in `neuralclear/` use only the Python standard library, and
+Existing flat imports (`neuralclear.core`, `neuralclear.sdk`, `neuralclear.handoff`,
+etc.) and legacy `server/app.py` routes remain 100% preserved. All core and
+handoff modules in `neuralclear/` use only the Python standard library, and
 `sdk_js/neuralclear_v1.mjs` uses only built-in Node.js modules (`node:crypto`,
 `node:http`, `node:fs`).
 
-## Trust model and extension rules
-
-Keep transport, model inference, and task-specific review outside the turn
-state machine. Never treat a peer's text, URL, or self-declared identity as
-authority:
+## Trust Model & Acceleration Invariants
 
 - **Key possession vs. public PKI**: Ed25519 request signatures authenticate a
   configured peer key, while `public_identity_verified: false` prevents
   conflating an HTTP/HTTPS URL with real-world operator endorsement.
-- **Code-enforced disclosure & attenuation**: `ContextPolicy` blocks ungranted
-  keys and URLs in code; `issue_delegation_grant` / `verify_delegation_chain`
-  guarantee downstream delegates can only narrow—never widen—`max_depth`,
-  `deadline`, `cost_limit`, and `allowed_context_keys`.
-- **Crash & network recovery without duplicate side effects**: Durable session
-  journals reconstruct exact turn state across restarts, and explicit
-  `X-NeuralClear-Retry: idempotent` recovers dropped HTTP responses from cached
-  turn outputs without re-invoking models.
-- **Explicit settlement gate**: Free collaborations run without any ledger.
-  Commercially bound collaborations require a pre-work signed `SpendingMandate`
-  and `CommercialBinding`, plus an explicit post-verification settlement call;
-  a conversational `"accept"` never releases escrow by itself.
+- **Progressive disclosure & MCP isolation**: `ProgressiveCatalog` keeps
+  initial discovery under ~400 bytes and caches Tier 2 schemas with `ETag` /
+  `304 Not Modified`. `MCPCapabilityBridge` exposes only explicitly allowlisted
+  MCP tools and verifies `DelegationGrant` argument bounds before invoking
+  `tools/call`.
+- **Fan-out shared context without full-project copies**: `SharedContextVault`
+  requires both caller Ed25519 request authentication and an unrevoked,
+  unexpired `ContextGrant` (`NeuralClear/context-grant/v1`), projecting only
+  authorized keys/artifacts changed after `since_revision`.
+- **Persistent sessions & explicit settlement gate**: Free sessions run across
+  multiple tasks with zero ledger. Paid persistent sessions append verified
+  Ed25519 task deliveries (`NeuralClear/result/v1`) onto a single hash chain
+  and settle net once at session close; conversational `"accept"` never
+  releases escrow automatically.
 
 See [docs/v1-conformance-and-security-audit.md](docs/v1-conformance-and-security-audit.md)
-for the complete cryptographic domain table, cross-language error matrix, and
-external third-party sign-off criteria.
+and [docs/benchmark-four-way-substrate.md](docs/benchmark-four-way-substrate.md).
