@@ -6,3 +6,4 @@ __pycache__/
 stripe.env
 .pytest_cache/
 neuralclear.egg-info/
+.DS_Store

@@ -90,7 +90,7 @@ node tests/conformance/handoff_v06_node.mjs --vectors tests/fixtures/handoff_v06
 node sdk_js/neuralclear_v1.mjs --verify-escrow-vectors tests/fixtures/escrow_v1.json
 ```
 
-[Vision](VISION.md) · [Architecture](ARCHITECTURE.md) · [Wire specification](SPEC.md) · [Roadmap](ROADMAP.md) · [Conformance & Security Review](docs/v1-conformance-and-security-audit.md) · [4-Way Substrate Benchmark](docs/benchmark-four-way-substrate.md)
+[Vision](VISION.md) · [Architecture](ARCHITECTURE.md) · [Wire specification](SPEC.md) · [Roadmap](ROADMAP.md) · [3-Min Showcase](docs/showcase-3min.md) · [Release Notes (`v1.3.0-rc1`)](docs/release-v1.3.0-rc1.md) · [Enterprise Pilot Brief](docs/enterprise-pilot-brief.md) · [Conformance & Security Review](docs/v1-conformance-and-security-audit.md) · [4-Way Substrate Benchmark](docs/benchmark-four-way-substrate.md)
 
 ## Optional commerce
 

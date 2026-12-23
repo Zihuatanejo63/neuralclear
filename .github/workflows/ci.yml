@@ -5,26 +5,38 @@ on:
   pull_request:
 
 jobs:
-  test:
+  zero-dep-substrate:
+    name: Pure Stdlib Python + Node.js Conformance
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install test dependencies
-        run: python3 -m pip install -e ".[http]"
-      - name: Run tests
-        run: python3 -m unittest discover
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run full test suite (zero third-party Python deps)
+        run: python3 -B -m unittest discover -v
+      - name: Run Node.js handoff v0.6 conformance vectors
+        run: node tests/conformance/handoff_v06_node.mjs --vectors tests/fixtures/handoff_v06.json
+      - name: Run Node.js escrow v1 vectors
+        run: node sdk_js/neuralclear_v1.mjs --verify-escrow-vectors tests/fixtures/escrow_v1.json
 
-  http-test:
+  openssl-and-http:
+    name: OpenSSL Ed25519 + FastAPI Sandbox + 4-Way Benchmark
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install HTTP test dependencies
-        run: python3 -m pip install -e ".[http]"
-      - name: Run HTTP-capable tests
-        run: python3 -m unittest discover -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install optional HTTP and OpenSSL crypto dependencies
+        run: python3 -m pip install -e ".[http]" cryptography
+      - name: Run full test suite (OpenSSL + HTTP sandbox)
+        run: python3 -B -m unittest discover -v
+      - name: Run 4-way inter-agent substrate benchmark
+        run: python3 -B benchmarks/run_four_way_benchmark.py --tasks-per-specialist 3
