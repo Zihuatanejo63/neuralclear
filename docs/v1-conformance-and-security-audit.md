@@ -16,6 +16,8 @@
 | **V0.8 Multi-Hop Delegation** | `neuralclear/handoff_delegation.py` | Ed25519 delegation chain (`NeuralClear/delegation/v1`) with monotonic `max_depth`, `deadline`, `cost_limit`, and `allowed_context_keys` attenuation; lock-free concurrent fan-out isolating slow/failing peers; A2A Agent Card round-trip | `tests/test_handoff_v08.py` |
 | **V0.9 Commercial Binding** | `neuralclear/handoff_commerce.py` | Optional 1-to-1 signed binding (`NeuralClear/commerce-bind/v1`) between `Handoff` sessions and `StrictEscrowLedger` + `SignedMandate`; Ed25519 delivery byte verification (`NeuralClear/result/v1`); normal & disputed settlement verified via `neuralclear.verify` | `tests/test_handoff_v09.py` |
 | **V1.0 Cross-Language & Recovery** | `sdk_js/neuralclear_v1.mjs` | Zero-dependency Node.js/ES reference server, client, and cryptographic verifier; bi-directional Python↔Node `1.0` collaboration; fault-injected dropped-message recovery (`X-NeuralClear-Retry: idempotent`); identical cross-language error matrix | `tests/test_handoff_v10.py` |
+| **V1.1 Pure Substrate Acceleration** | `progressive_discovery.py`, `adapters/mcp.py`, `shared_context.py`, `persistent_session.py` | L1–L5 modular subpackages; 3-Tier `ETag`/`304` progressive capability disclosure; real MCP JSON-RPC 2.0 stdio bridge; fan-out `SharedContextVault` (`nc-grant:v1`); HTTP/1.1 Keep-Alive SSE + netted escrow | `tests/test_substrate_v11.py` |
+| **V1.2 Foundation Hardening** | `crypto_accel.py`, `network_guard.py`, `identity.py`, `taint_and_effects.py`, `narrow_waist.py`, `acceptance_predicates.py` | OpenSSL Ed25519 + 8-point torsion defense (Py+JS); `auth/v2` `Timestamp+Nonce` anti-replay; SSRF/redirect guard; `did:nc:ed25519` key rotation; durable vault revocations; taint + 2-phase side-effect Saga; `NCBF-v1` binary wire parity; mid-flight `steer`; `AcceptanceSpec` | `tests/test_foundation_v12.py` |
 
 ---
 
@@ -31,11 +33,23 @@ Every signed or hashed object uses an explicit ASCII domain prefix terminated by
 | `NeuralClear/mandate/v1\n` | Spending Authority | Owner-signed bounded spending mandate |
 | `NeuralClear/decision/v1\n` | Dispute Quorum | Arbitrator `k-of-n` Ed25519 evidence-bound resolution |
 | `NeuralClear/journal/v1\n` | Escrow Persistence | Single-writer ledger mutation log |
-| `NeuralClear/handoff-auth/v1\n` | Handoff Identity (V0.7+) | Ed25519 HTTP request signature binding method, path, peer, key_id, version, and `SHA256(body)` |
+| `NeuralClear/handoff-auth/v1\n` | Handoff Identity (V0.7) | Ed25519 HTTP request signature binding method, path, peer, key_id, version, and `SHA256(body)` |
+| `NeuralClear/handoff-auth/v2\n` | Handoff Anti-Replay (V1.2+) | Ed25519 HTTP request signature adding `timestamp` + single-use `nonce` |
 | `NeuralClear/context-snapshot/v1\n` | Context State (V0.7+) | Versioned merged context snapshot digest |
 | `NeuralClear/handoff-session-log/v1\n` | Session Recovery (V0.7+) | Hash-chained append-only collaboration journal |
 | `NeuralClear/delegation/v1\n` | Multi-Hop Delegation (V0.8+) | Ed25519 attenuated delegation chain |
 | `NeuralClear/commerce-bind/v1\n` | Commerce Bridge (V0.9+) | 1-to-1 binding of `(transaction_id, session_id, mandate_id)` |
+| `NeuralClear/capability-schema/v1\n` | Discovery (V1.1+) | Ed25519 provider signature over Tier 2 capability JSON Schema |
+| `NeuralClear/context-grant/v1\n` | Shared Context (V1.1+) | Peer-bound, expiring, revocable `nc-grant:v1` vault capability |
+| `NeuralClear/context-delta/v1\n` | Shared Context (V1.1+) | Peer-signed optimistic-locked context delta proposal |
+| `NeuralClear/shared-context-journal/v1\n` | Vault Persistence (V1.2+) | Hash-chained durable `SharedContextVault` mutation & revocation log |
+| `NeuralClear/key-rotation/v1\n` | Decentralized Identity (V1.2+) | Dual-signed (old + new key) hash-chained `did:nc:ed25519` rotation |
+| `NeuralClear/key-revoke/v1\n` | Decentralized Identity (V1.2+) | Terminal identity retirement tombstone |
+| `NeuralClear/taint-promotion/v1\n` | Prompt-Injection Guard (V1.2+) | Owner Ed25519 promotion receipt moving inspected peer data across trust rails |
+| `NeuralClear/effect-plan/v1\n` | Side-Effect Phase 1 (V1.2+) | Executor dry-run plan binding `parameters_sha256` and `idempotency_key` |
+| `NeuralClear/effect-commit/v1\n` | Side-Effect Phase 2 (V1.2+) | Approver Ed25519 commit token authorizing exact `plan_sha256` |
+| `NeuralClear/effect-journal/v1\n` | Side-Effect Idempotency (V1.2+) | Crash-durable hash-chained exact-once execution log |
+| `NeuralClear/causal-envelope/v1\n` | Narrow-Waist Wire (V1.2+) | Wire-independent semantic digest identical across `JSON-UTF8` and `NCBF-v1` |
 
 ---
 
@@ -45,9 +59,9 @@ Both the Python (`HTTPHandoffServer`) and JavaScript (`NodeHandoffServer`) imple
 
 | Condition | HTTP Status | Deterministic `error.code` | Behavior |
 | --- | --- | --- | --- |
-| Missing/invalid Bearer or Ed25519 signature | `401` | `UNAUTHORIZED` | Rejects before session lookup |
+| Missing/invalid Bearer, Ed25519 signature, clock skew, or replayed `auth/v2` nonce | `401` | `UNAUTHORIZED` | Rejects before session lookup (`REPLAY_DETECTED` / `TIMESTAMP_SKEW_EXCEEDED` in detail; never poisons cache before sig verify) |
 | Authenticated peer != bound initiator/role | `403` | `FORBIDDEN_PEER` | Prevents cross-peer session hijacking |
-| Ungranted or revoked context/artifact | `403` | `UNAUTHORIZED_CONTEXT` | Blocks unauthorized disclosure in code |
+| Ungranted or revoked context/artifact | `403` | `UNAUTHORIZED_CONTEXT` / `GRANT_REVOKED` | Blocks unauthorized disclosure in code (survives crashes via vault journal) |
 | Unsupported profile or version (`0.5`, `2.0`, etc.) | `406` | `UNSUPPORTED_VERSION` | Declines closed; **never** silently downgrades |
 | Unsupported capability or modality | `406` | `UNSUPPORTED_CAPABILITY` | Declines closed |
 | Reused session ID | `409` | `SESSION_CONFLICT` | Prevents session replay |
@@ -64,13 +78,14 @@ Both the Python (`HTTPHandoffServer`) and JavaScript (`NodeHandoffServer`) imple
 
 ## 4. Security Review & Residual Boundaries
 
-1. **No Implicit Authority from Natural Language or URLs**:
-   - Peer messages, prompt-injection strings, and untrusted URLs in `text` or `context` never grant context access, trigger outbound HTTP fetches (SSRF mitigated by `nc-artifact:v1:` digest-only syntax), execute tools, or settle funds.
-   - Handoff `"accept"` never releases escrow; `CommercialHandoffCoordinator.settle_explicitly` requires an explicit caller call after verifying the provider's Ed25519 signature over exact delivered bytes.
-2. **Public Identity vs. Key Possession**:
-   - Agent descriptors keep `public_identity_verified: false`. Ed25519 request signatures prove possession of a configured private key, not real-world corporate identity or CA endorsement.
-3. **Reference Cryptography & Custody Disclaimers**:
-   - Pure-Python `neuralclear/ed25519.py` uses Python big integers and is not constant-time against local side channels; production deployments handling high-value keys should bind constant-time HSM/OpenSSL signers (as `sdk_js/neuralclear_v1.mjs` does via OpenSSL-backed `node:crypto`).
-   - Internal credits and Stripe test-mode adapters are clearing-semantics engines, **not** regulated custody, money transmission, or legal arbitration.
+1. **No Implicit Authority, Indirect Prompt Injection Taint & SSRF Defense**:
+   - Peer outputs enter as `TaintedValue(trust_class="peer_untrusted_data")` (stripping spoofed `owner_instruction` fields) and are blocked by `InstructionRailGuard` from entering privileged instruction rails or `effectful` parameters without an Ed25519 owner promotion receipt or two-phase `EffectCommitToken`.
+   - Outbound HTTP transports (`network_guard.py`) unwrap IPv4-mapped IPv6 (`::ffff:...`), unconditionally block cloud metadata (`169.254.0.0/16`) and HTTP `3xx` redirects, and block loopback/RFC1918/CGNAT when `allow_loopback=False`.
+   - Handoff `"accept"` never releases escrow; `AcceptanceSpec` deterministically blocks off-schema or signed-garbage deliveries before metering credits.
+2. **Public Identity vs. Self-Certifying Key Continuity**:
+   - Agent descriptors keep `public_identity_verified: false` (an HTTP/HTTPS URL is never corporate CA endorsement), while `did:nc:ed25519` + dual-signed key rotations provide decentralized cryptographic continuity across key rollovers.
+3. **Constant-Time OpenSSL Acceleration + Strict Torsion Pre-Checks**:
+   - `neuralclear/crypto_accel.py` uses constant-time OpenSSL (`cryptography`) when installed (with zero-dependency pure-Python fallback) and explicitly rejects all 8 low-order Edwards25519 torsion points and non-canonical scalars identically in Python and Node.js (`sdk_js/neuralclear_v1.mjs`).
+   - Internal credits and Stripe test-mode adapters remain clearing-semantics engines, **not** regulated custody, money transmission, or legal arbitration.
 4. **External Gate Before Removing `experimental` Flag**:
-   - Although Python and zero-dependency JavaScript implementations pass all offline vectors and live fault-injected interoperability tests inside this repository, lifting `experimental: true` in a public 1.0 release requires conformance validation by at least one **unrelated external team** from `SPEC.md` alone plus an independent third-party security audit.
+   - Although Python and zero-dependency JavaScript implementations pass all 176 automated tests, 273 subtests, and binary/JSON conformance vectors inside this repository, lifting `experimental: true` in a public release requires conformance validation by at least one **unrelated external team** from `SPEC.md` alone plus an independent third-party security audit.

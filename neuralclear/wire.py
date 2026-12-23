@@ -58,7 +58,7 @@ def sign(body: dict, key: bytes, key_id: str, algorithm="HMAC-SHA256", *, domain
             raise ProtocolError("explicit non-empty signing key required")
         signature = hmac.new(key, message, hashlib.sha256).hexdigest()
     elif algorithm == "Ed25519":
-        from .ed25519 import sign as ed_sign
+        from .crypto_accel import sign as ed_sign
 
         signature = ed_sign(key, message).hex()
     else:
@@ -82,7 +82,7 @@ def verify_signature(envelope, keys, *, domain="receipt"):
         if algorithm == "HMAC-SHA256" and isinstance(key, bytes) and key:
             valid = hmac.compare_digest(signature, hmac.new(key, message, hashlib.sha256).digest())
         elif algorithm == "Ed25519":
-            from .ed25519 import verify as ed_verify
+            from .crypto_accel import verify as ed_verify
 
             valid = ed_verify(key, message, signature)
         else:

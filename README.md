@@ -43,9 +43,9 @@ not the wording of the question or the draft:
 >
 > Writer: 星港工作坊周六 14:00 在 C08 举行，请参加者自带电脑。
 
-### Cross-network HTTP, resumption, delegation & cross-language SDK (V0.6–V1.0-rc1)
+### Cross-network HTTP, resumption, delegation, pure substrate & foundation hardening (V0.6–V1.2)
 
-Around the same `Handoff` state machine, stdlib modules in `neuralclear/` and a
+Around the same `Handoff` state machine, modules in `neuralclear/` and a
 zero-dependency Node.js implementation in `sdk_js/neuralclear_v1.mjs` provide
 (without altering legacy `server/app.py` routes):
 
@@ -72,6 +72,13 @@ zero-dependency Node.js implementation in `sdk_js/neuralclear_v1.mjs` provide
   stdio tool bridge, fan-out `SharedContextVault` (`nc-grant:v1` scoped delta
   sync across Python and Node.js), and persistent HTTP/1.1 Keep-Alive + SSE
   `AgentSession` channels with hash-chained multi-task netted settlement.
+- **V1.2 Foundation Hardening & Narrow Waist** (`crypto_accel.py`, `network_guard.py`, `identity.py`, `taint_and_effects.py`, `narrow_waist.py`, `acceptance_predicates.py`):
+  OpenSSL-accelerated Ed25519 with 8-point torsion rejection (Py+JS, **8.56×**
+  4-way benchmark speedup), `auth/v2` `Timestamp+Nonce` anti-replay, public SSRF
+  & HTTP `3xx` redirect blocking, `did:nc:ed25519` dual-signed key rotation,
+  crash-durable vault revocations, indirect prompt-injection taint isolation,
+  two-phase `EffectCommitToken` + Saga rollback, zero-Base64 binary `NCBF-v1`
+  wire framing, mid-flight `steer`, and `AcceptanceSpec` escrow guards.
 
 ```sh
 python3 examples/agent_handoff_http.py --editor 18864:qwen3-4b --writer 18865:other-model
@@ -81,7 +88,7 @@ node tests/conformance/handoff_v06_node.mjs --vectors tests/fixtures/handoff_v06
 node sdk_js/neuralclear_v1.mjs --verify-escrow-vectors tests/fixtures/escrow_v1.json
 ```
 
-[Vision](VISION.md) · [Architecture](ARCHITECTURE.md) · [Wire specification](SPEC.md) · [Roadmap](ROADMAP.md) · [V1.0 Conformance & Security Review](docs/v1-conformance-and-security-audit.md) · [4-Way Substrate Benchmark](docs/benchmark-four-way-substrate.md)
+[Vision](VISION.md) · [Architecture](ARCHITECTURE.md) · [Wire specification](SPEC.md) · [Roadmap](ROADMAP.md) · [Conformance & Security Review](docs/v1-conformance-and-security-audit.md) · [4-Way Substrate Benchmark](docs/benchmark-four-way-substrate.md)
 
 ## Optional commerce
 

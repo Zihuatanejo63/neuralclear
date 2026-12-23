@@ -16,9 +16,12 @@ from __future__ import annotations
 import base64
 from copy import deepcopy
 from dataclasses import dataclass
+import fcntl
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
+from pathlib import Path
 import threading
 import time
 from typing import Callable, Mapping, Sequence
@@ -27,12 +30,15 @@ import urllib.parse
 import urllib.request
 
 from .core import ProtocolError
-from .ed25519 import sign as ed25519_sign, verify as ed25519_verify
+from .crypto_accel import sign as ed25519_sign, verify as ed25519_verify
 from .handoff import PROFILE
 from .handoff_resumable import (
     HEADER_IDENTITY,
+    HEADER_NONCE,
     HEADER_SIGNATURE,
+    HEADER_TIMESTAMP,
     PeerKeyPair,
+    ReplayWindowGuard,
     sign_http_request,
     verify_http_request_signature,
 )
@@ -228,8 +234,17 @@ class _ContextEntry:
     author: str
 
 
+SHARED_CONTEXT_JOURNAL_DOMAIN = b"NeuralClear/shared-context-journal/v1\n"
+
+
 class SharedContextVault:
-    """Versioned, content-addressed shared context & artifact store supporting N-peer fan-out."""
+    """Versioned, content-addressed shared context & artifact store supporting N-peer fan-out.
+
+    When ``journal_path`` is supplied, all entry mutations, artifact writes (via content-addressed
+    ``.blobs/<sha256>.bin`` sidecars fsynced BEFORE journal commit), and ``revoke_grant`` tombstones
+    are persisted in an exclusive-locked, hash-chained, ``fsync``ed append-only log. Truncated or
+    tampered journals fail closed on recovery so revoked grants can NEVER resurrect after crashes.
+    """
 
     def __init__(
         self,
@@ -237,6 +252,7 @@ class SharedContextVault:
         owner_id: str,
         *,
         max_artifact_bytes: int = 4_194_304,
+        journal_path: str | Path | None = None,
     ):
         self.vault_id = _check_id(vault_id, "vault_id")
         self.owner_id = _check_id(owner_id, "owner_id")
@@ -248,6 +264,137 @@ class SharedContextVault:
         self._artifacts_by_id: dict[str, tuple[ArtifactRef, bytes, int]] = {}
         self._artifacts_by_sha: dict[str, tuple[ArtifactRef, bytes]] = {}
         self._revoked_grants: set[str] = set()
+
+        self._journal_path: Path | None = Path(journal_path) if journal_path is not None else None
+        self._blobs_dir: Path | None = None
+        self._journal_fh = None
+        self._journal_seq = 0
+        self._journal_head = ZERO_HASH
+
+        if self._journal_path is not None:
+            self._journal_path.parent.mkdir(parents=True, exist_ok=True)
+            self._blobs_dir = Path(f"{self._journal_path}.blobs")
+            self._blobs_dir.mkdir(parents=True, exist_ok=True)
+            fh = open(self._journal_path, "a+b")
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                fh.close()
+                raise ProtocolError("SharedContextVault journal is already locked by another writer") from exc
+            self._journal_fh = fh
+            try:
+                self._replay_journal()
+            except Exception:
+                self.close()
+                raise
+
+    def close(self) -> None:
+        with self._lock:
+            if self._journal_fh is not None:
+                try:
+                    fcntl.flock(self._journal_fh.fileno(), fcntl.LOCK_UN)
+                except OSError:
+                    pass
+                self._journal_fh.close()
+                self._journal_fh = None
+
+    def __enter__(self) -> "SharedContextVault":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def _replay_journal(self) -> None:
+        assert self._journal_fh is not None and self._blobs_dir is not None
+        self._journal_fh.seek(0)
+        raw_all = self._journal_fh.read()
+        if not raw_all:
+            return
+        if not raw_all.endswith(b"\n"):
+            raise ProtocolError("truncated SharedContextVault journal line (missing trailing LF)")
+
+        prev = ZERO_HASH
+        for expected_seq, raw_line in enumerate(raw_all.splitlines()):
+            if not raw_line:
+                raise ProtocolError("empty line in SharedContextVault journal")
+            rec = load_strict_json(raw_line, max_bytes=262_144)
+            if not isinstance(rec, dict) or "hash" not in rec:
+                raise ProtocolError("malformed SharedContextVault journal record")
+            rec_hash = rec["hash"]
+            unsigned = {k: v for k, v in rec.items() if k != "hash"}
+            computed = hashlib.sha256(
+                SHARED_CONTEXT_JOURNAL_DOMAIN + _canonical_utf8(unsigned)
+            ).hexdigest()
+            if (
+                rec_hash != computed
+                or unsigned.get("seq") != expected_seq
+                or unsigned.get("previous") != prev
+                or unsigned.get("vault_id") != self.vault_id
+                or unsigned.get("owner_id") != self.owner_id
+            ):
+                raise ProtocolError("SharedContextVault journal hash chain or identity mismatch")
+
+            op = unsigned.get("op")
+            if op == "update_entries":
+                writer = _check_id(unsigned.get("author"), "author")
+                updates = unsigned.get("updates")
+                if not isinstance(updates, dict) or not updates:
+                    raise ProtocolError("invalid update_entries payload in journal")
+                self._revision += 1
+                for k, v in updates.items():
+                    self._entries[_check_id(k, "context key")] = _ContextEntry(
+                        value=str(v), updated_revision=self._revision, author=writer
+                    )
+                self._state_hash = self._recompute_root_locked()
+                if unsigned.get("state_hash") != self._state_hash:
+                    raise ProtocolError("SharedContextVault journal state_hash mismatch")
+            elif op == "put_artifact":
+                aid = _check_id(unsigned.get("artifact_id"), "artifact_id")
+                sha = _check_sha256(unsigned.get("sha256"))
+                size = unsigned.get("size")
+                mtype = str(unsigned.get("media_type", "application/octet-stream"))
+                blob_file = self._blobs_dir / f"{sha}.bin"
+                if not blob_file.is_file():
+                    raise ProtocolError(f"missing sidecar blob for artifact '{aid}' ({sha})")
+                blob = blob_file.read_bytes()
+                if len(blob) != size or hashlib.sha256(blob).hexdigest() != sha:
+                    raise ProtocolError(f"corrupted sidecar blob for artifact '{aid}'")
+                ref = ArtifactRef(artifact_id=aid, sha256=sha, size=len(blob), media_type=mtype)
+                self._revision += 1
+                self._artifacts_by_id[aid] = (ref, blob, self._revision)
+                self._artifacts_by_sha[sha] = (ref, blob)
+                self._state_hash = self._recompute_root_locked()
+                if unsigned.get("state_hash") != self._state_hash:
+                    raise ProtocolError("SharedContextVault journal artifact state_hash mismatch")
+            elif op == "revoke_grant":
+                gid = _check_id(unsigned.get("grant_id"), "grant_id")
+                self._revoked_grants.add(gid)
+            else:
+                raise ProtocolError(f"unknown SharedContextVault journal op '{op}'")
+
+            prev = computed
+            self._journal_seq = expected_seq + 1
+            self._journal_head = computed
+
+    def _append_journal_locked(self, payload: Mapping[str, object]) -> None:
+        if self._journal_fh is None:
+            return
+        unsigned = {
+            "owner_id": self.owner_id,
+            "previous": self._journal_head,
+            "seq": self._journal_seq,
+            "vault_id": self.vault_id,
+            **payload,
+        }
+        entry_hash = hashlib.sha256(
+            SHARED_CONTEXT_JOURNAL_DOMAIN + _canonical_utf8(unsigned)
+        ).hexdigest()
+        line = _canonical_utf8({**unsigned, "hash": entry_hash}) + b"\n"
+        self._journal_fh.write(line)
+        self._journal_fh.flush()
+        os.fsync(self._journal_fh.fileno())
+        self._journal_seq += 1
+        self._journal_head = entry_hash
 
     @property
     def revision(self) -> int:
@@ -278,7 +425,7 @@ class SharedContextVault:
         author: str | None = None,
         expected_revision: int | None = None,
     ) -> int:
-        """Atomically write one or more key-value entries and advance revision."""
+        """Atomically write one or more key-value entries, fsync journal, and advance revision."""
         if not updates:
             raise ProtocolError("updates must be non-empty")
         writer = _check_id(author or self.owner_id, "author")
@@ -302,6 +449,15 @@ class SharedContextVault:
                     value=v, updated_revision=self._revision, author=writer
                 )
             self._state_hash = self._recompute_root_locked()
+            self._append_journal_locked(
+                {
+                    "author": writer,
+                    "op": "update_entries",
+                    "revision": self._revision,
+                    "state_hash": self._state_hash,
+                    "updates": dict(sorted(validated.items())),
+                }
+            )
             return self._revision
 
     def put_artifact(
@@ -325,16 +481,38 @@ class SharedContextVault:
             media_type=media_type,
         )
         with self._lock:
+            if self._blobs_dir is not None:
+                blob_path = self._blobs_dir / f"{digest}.bin"
+                if not blob_path.exists():
+                    tmp_path = self._blobs_dir / f".{digest}.tmp"
+                    with open(tmp_path, "wb") as bf:
+                        bf.write(raw)
+                        bf.flush()
+                        os.fsync(bf.fileno())
+                    os.replace(tmp_path, blob_path)
             self._revision += 1
             self._artifacts_by_id[artifact_id] = (ref, raw, self._revision)
             self._artifacts_by_sha[digest] = (ref, raw)
             self._state_hash = self._recompute_root_locked()
+            self._append_journal_locked(
+                {
+                    "artifact_id": artifact_id,
+                    "media_type": media_type,
+                    "op": "put_artifact",
+                    "revision": self._revision,
+                    "sha256": digest,
+                    "size": len(raw),
+                    "state_hash": self._state_hash,
+                }
+            )
         return ref
 
     def revoke_grant(self, grant_id: str) -> None:
         _check_id(grant_id, "grant_id")
         with self._lock:
-            self._revoked_grants.add(grant_id)
+            if grant_id not in self._revoked_grants:
+                self._revoked_grants.add(grant_id)
+                self._append_journal_locked({"grant_id": grant_id, "op": "revoke_grant"})
 
     @property
     def revoked_grants(self) -> set[str]:
@@ -472,12 +650,16 @@ class SharedContextHTTPServer:
         host: str = "127.0.0.1",
         port: int = 0,
         clock: Callable[[], float] = time.time,
+        replay_clock: Callable[[], float] = time.time,
+        require_anti_replay: bool = True,
     ):
         self.vault = vault
         self.trusted_peer_keys = {
             peer: dict(kmap) for peer, kmap in trusted_peer_keys.items()
         }
         self.clock = clock
+        self.require_anti_replay = require_anti_replay
+        self._replay_guard = ReplayWindowGuard(clock=replay_clock)
         outer = self
 
         class _Handler(BaseHTTPRequestHandler):
@@ -556,6 +738,10 @@ class SharedContextHTTPServer:
                 version=ver,
                 body=body,
                 trusted_peer_keys=self.trusted_peer_keys,
+                timestamp_header=handler.headers.get(HEADER_TIMESTAMP),
+                nonce_header=handler.headers.get(HEADER_NONCE),
+                replay_guard=self._replay_guard,
+                require_anti_replay=self.require_anti_replay,
             )
         except ProtocolError as exc:
             raise HTTPHandoffError("UNAUTHORIZED", str(exc), status_code=401) from exc

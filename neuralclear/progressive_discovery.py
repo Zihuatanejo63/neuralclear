@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 
 from .core import ProtocolError
-from .ed25519 import sign as ed25519_sign, verify as ed25519_verify
+from .crypto_accel import sign as ed25519_sign, verify as ed25519_verify
 from .handoff import PROFILE
 from .handoff_resumable import PeerKeyPair
 from .handoff_transport import (

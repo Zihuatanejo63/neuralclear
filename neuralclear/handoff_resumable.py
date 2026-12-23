@@ -9,6 +9,7 @@ Provides:
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass
 import fcntl
 import hashlib
@@ -16,22 +17,71 @@ import hmac
 import json
 import os
 from pathlib import Path
+import secrets
 import threading
 import time
 from typing import Callable, Mapping
 
 from .core import ProtocolError
-from .ed25519 import public_key as ed25519_public_key, sign as ed25519_sign, verify as ed25519_verify
+from .crypto_accel import (
+    public_key as ed25519_public_key,
+    sign as ed25519_sign,
+    verify as ed25519_verify,
+)
 from .handoff import Handoff
 from .wire import ZERO_HASH, canonical
 
 HEADER_IDENTITY = "X-NeuralClear-Identity"
 HEADER_SIGNATURE = "X-NeuralClear-Signature"
+HEADER_TIMESTAMP = "X-NeuralClear-Timestamp"
+HEADER_NONCE = "X-NeuralClear-Nonce"
 HEADER_EXPECTED_CTX_VERSION = "X-NeuralClear-If-Context-Version"
 
 AUTH_DOMAIN = b"NeuralClear/handoff-auth/v1\n"
+AUTH_V2_DOMAIN = b"NeuralClear/handoff-auth/v2\n"
 SNAPSHOT_DOMAIN = b"NeuralClear/context-snapshot/v1\n"
 SESSION_LOG_DOMAIN = b"NeuralClear/handoff-session-log/v1\n"
+
+
+class ReplayWindowGuard:
+    """Bounded, thread-safe timestamp skew & single-use nonce window preventing HTTP replay."""
+
+    def __init__(
+        self,
+        *,
+        max_skew_seconds: float = 30.0,
+        max_entries: int = 16384,
+        clock: Callable[[], float] = time.time,
+    ):
+        self.max_skew_seconds = float(max_skew_seconds)
+        self.max_entries = int(max_entries)
+        self.clock = clock
+        self._lock = threading.Lock()
+        self._seen: OrderedDict[tuple[str, str], float] = OrderedDict()
+
+    def check_skew(self, timestamp_sec: int) -> float:
+        now = float(self.clock())
+        if abs(now - float(timestamp_sec)) > self.max_skew_seconds:
+            raise ProtocolError("TIMESTAMP_SKEW_EXCEEDED: HTTP request timestamp outside allowed window")
+        return now
+
+    def admit_verified_nonce(self, peer_id: str, nonce: str, *, now: float | None = None) -> None:
+        """Record (peer_id, nonce) ONLY after Ed25519 signature verification succeeds (anti-DoS)."""
+        ts_now = float(self.clock()) if now is None else now
+        cutoff = ts_now - (self.max_skew_seconds * 2.0 + 5.0)
+        key = (peer_id, nonce)
+        with self._lock:
+            while self._seen:
+                oldest_key, oldest_at = next(iter(self._seen.items()))
+                if oldest_at < cutoff:
+                    self._seen.popitem(last=False)
+                else:
+                    break
+            if key in self._seen:
+                raise ProtocolError("REPLAY_DETECTED: duplicate (peer, nonce) within active window")
+            self._seen[key] = ts_now
+            if len(self._seen) > self.max_entries:
+                self._seen.popitem(last=False)
 
 
 @dataclass(frozen=True)
@@ -62,10 +112,41 @@ def sign_http_request(
     path: str,
     version: str,
     body: bytes = b"",
+    include_replay_headers: bool | None = None,
+    timestamp: int | None = None,
+    nonce: str | None = None,
 ) -> dict[str, str]:
-    """Produce Ed25519 authentication headers binding method, path, peer, version, and body hash."""
+    """Produce Ed25519 authentication headers binding method, path, peer, version, body, and anti-replay."""
     body_hash = hashlib.sha256(body).hexdigest()
-    envelope = {
+    use_v2 = (
+        (version not in ("0.6", "0.7"))
+        if include_replay_headers is None
+        else bool(include_replay_headers)
+    )
+    if timestamp is not None or nonce is not None:
+        use_v2 = True
+    if use_v2:
+        ts_val = int(time.time()) if timestamp is None else int(timestamp)
+        nonce_val = secrets.token_hex(12) if nonce is None else str(nonce)
+        envelope = {
+            "body_sha256": body_hash,
+            "key_id": keypair.key_id,
+            "method": method.upper(),
+            "nonce": nonce_val,
+            "path": path,
+            "peer": keypair.peer_id,
+            "timestamp": ts_val,
+            "version": version,
+        }
+        sig = ed25519_sign(keypair.seed, AUTH_V2_DOMAIN + canonical(envelope)).hex()
+        return {
+            HEADER_IDENTITY: f"{keypair.peer_id}:{keypair.key_id}",
+            HEADER_SIGNATURE: sig,
+            HEADER_TIMESTAMP: str(ts_val),
+            HEADER_NONCE: nonce_val,
+        }
+
+    envelope_v1 = {
         "body_sha256": body_hash,
         "key_id": keypair.key_id,
         "method": method.upper(),
@@ -73,10 +154,10 @@ def sign_http_request(
         "peer": keypair.peer_id,
         "version": version,
     }
-    sig = ed25519_sign(keypair.seed, AUTH_DOMAIN + canonical(envelope)).hex()
+    sig_v1 = ed25519_sign(keypair.seed, AUTH_DOMAIN + canonical(envelope_v1)).hex()
     return {
         HEADER_IDENTITY: f"{keypair.peer_id}:{keypair.key_id}",
-        HEADER_SIGNATURE: sig,
+        HEADER_SIGNATURE: sig_v1,
     }
 
 
@@ -89,8 +170,12 @@ def verify_http_request_signature(
     version: str,
     body: bytes,
     trusted_peer_keys: Mapping[str, Mapping[str, bytes]],
+    timestamp_header: str | None = None,
+    nonce_header: str | None = None,
+    replay_guard: ReplayWindowGuard | None = None,
+    require_anti_replay: bool = False,
 ) -> str:
-    """Verify Ed25519 request headers against configured peer public keys; return peer_id."""
+    """Verify Ed25519 request headers and optional timestamp+nonce anti-replay; return peer_id."""
     if ":" not in identity_header:
         raise ProtocolError("malformed X-NeuralClear-Identity header")
     peer_id, key_id = identity_header.split(":", 1)
@@ -108,6 +193,40 @@ def verify_http_request_signature(
         raise ProtocolError("invalid hex signature") from exc
     if len(sig_bytes) != 64 or sig_bytes.hex() != signature_header:
         raise ProtocolError("non-canonical signature hex")
+
+    has_ts = bool(timestamp_header and timestamp_header.strip())
+    has_nonce = bool(nonce_header and nonce_header.strip())
+    if require_anti_replay and not (has_ts and has_nonce):
+        raise ProtocolError("MISSING_REPLAY_HEADERS: X-NeuralClear-Timestamp and X-NeuralClear-Nonce required")
+    if has_ts != has_nonce:
+        raise ProtocolError("MALFORMED_REPLAY_HEADERS: both Timestamp and Nonce must be supplied together")
+
+    if has_ts and has_nonce:
+        assert timestamp_header is not None and nonce_header is not None
+        ts_str = timestamp_header.strip()
+        nonce_str = nonce_header.strip()
+        if not ts_str.isdigit() or not (1 <= len(nonce_str) <= 128) or not all(33 <= ord(c) <= 126 for c in nonce_str):
+            raise ProtocolError("MALFORMED_REPLAY_HEADERS: invalid timestamp or nonce format")
+        ts_int = int(ts_str)
+        verified_now: float | None = None
+        if replay_guard is not None:
+            verified_now = replay_guard.check_skew(ts_int)
+        envelope_v2 = {
+            "body_sha256": hashlib.sha256(body).hexdigest(),
+            "key_id": key_id,
+            "method": method.upper(),
+            "nonce": nonce_str,
+            "path": path,
+            "peer": peer_id,
+            "timestamp": ts_int,
+            "version": version,
+        }
+        if not ed25519_verify(pub, AUTH_V2_DOMAIN + canonical(envelope_v2), sig_bytes):
+            raise ProtocolError("Ed25519 v2 request signature verification failed")
+        if replay_guard is not None:
+            replay_guard.admit_verified_nonce(peer_id, nonce_str, now=verified_now)
+        return peer_id
+
     envelope = {
         "body_sha256": hashlib.sha256(body).hexdigest(),
         "key_id": key_id,

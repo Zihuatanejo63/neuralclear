@@ -33,8 +33,11 @@ from .handoff_commerce import (
 )
 from .handoff_resumable import (
     HEADER_IDENTITY,
+    HEADER_NONCE,
     HEADER_SIGNATURE,
+    HEADER_TIMESTAMP,
     PeerKeyPair,
+    ReplayWindowGuard,
     sign_http_request,
     verify_http_request_signature,
 )
@@ -102,6 +105,7 @@ class _PersistentChannelState:
     task_seq: int = 0
     shared_context: dict[str, str] = field(default_factory=dict)
     events: list[SSEEvent] = field(default_factory=list)
+    steers: list[dict[str, object]] = field(default_factory=list)
     cond: threading.Condition = field(default_factory=threading.Condition)
     deliveries: dict[int, dict[str, object]] = field(default_factory=dict)
 
@@ -110,6 +114,44 @@ class _PersistentChannelState:
         self.events.append(ev)
         self.cond.notify_all()
         return ev
+
+
+class _TaskSteerHandle:
+    """Callable progress emitter that also exposes live mid-flight ``steer`` updates to an active task."""
+
+    def __init__(self, ch: _PersistentChannelState, cid: str, task_id: str, t_seq: int, base_steer_idx: int):
+        self._ch = ch
+        self._cid = cid
+        self._task_id = task_id
+        self._t_seq = t_seq
+        self._base_steer_idx = base_steer_idx
+
+    def __call__(self, note: str) -> None:
+        with self._ch.cond:
+            self._ch.append_event_locked(
+                "progress",
+                {
+                    "channel_id": self._cid,
+                    "note": note,
+                    "task_id": self._task_id,
+                    "task_seq": self._t_seq,
+                },
+            )
+
+    def steers(self) -> list[dict[str, object]]:
+        with self._ch.cond:
+            return deepcopy(self._ch.steers[self._base_steer_idx :])
+
+    def wait_for_steer(self, *, timeout: float = 2.0) -> list[dict[str, object]]:
+        deadline = time.time() + timeout
+        with self._ch.cond:
+            while len(self._ch.steers) <= self._base_steer_idx and time.time() < deadline:
+                self._ch.cond.wait(timeout=max(0.01, deadline - time.time()))
+            return deepcopy(self._ch.steers[self._base_steer_idx :])
+
+    def live_context(self) -> dict[str, str]:
+        with self._ch.cond:
+            return dict(self._ch.shared_context)
 
 
 class _KeepAliveHTTPServer(ThreadingHTTPServer):
@@ -141,6 +183,8 @@ class PersistentSessionHTTPServer:
         signing_keypair: PeerKeyPair | None = None,
         host: str = "127.0.0.1",
         port: int = 0,
+        replay_clock: Callable[[], float] = time.time,
+        require_anti_replay: bool = True,
     ):
         self.agent_id = _check_id(agent_id, "agent_id")
         if signing_keypair is not None and signing_keypair.peer_id != self.agent_id:
@@ -148,6 +192,8 @@ class PersistentSessionHTTPServer:
         self.signing_keypair = signing_keypair
         self.peer_public_keys = {p: dict(km) for p, km in peer_public_keys.items()}
         self.task_handler = task_handler
+        self.require_anti_replay = require_anti_replay
+        self._replay_guard = ReplayWindowGuard(clock=replay_clock)
         self._lock = threading.Lock()
         self._channels: dict[str, _PersistentChannelState] = {}
         self.tasks_executed = 0
@@ -238,6 +284,10 @@ class PersistentSessionHTTPServer:
                 version=ver,
                 body=body,
                 trusted_peer_keys=self.peer_public_keys,
+                timestamp_header=handler.headers.get(HEADER_TIMESTAMP),
+                nonce_header=handler.headers.get(HEADER_NONCE),
+                replay_guard=self._replay_guard,
+                require_anti_replay=self.require_anti_replay,
             )
         except ProtocolError as exc:
             raise HTTPHandoffError("UNAUTHORIZED", str(exc), status_code=401) from exc
@@ -337,27 +387,18 @@ class PersistentSessionHTTPServer:
                     for k, v in ctx_delta_raw.items():
                         ch.shared_context[_check_id(k, "ctx key")] = str(v)
                     ctx_snapshot = dict(ch.shared_context)
+                    base_steer_idx = len(ch.steers)
                     ch.append_event_locked(
                         "task_started",
                         {"channel_id": cid, "task_id": task_id, "task_seq": t_seq},
                     )
 
-                def _emit_progress(note: str) -> None:
-                    with ch.cond:
-                        ch.append_event_locked(
-                            "progress",
-                            {
-                                "channel_id": cid,
-                                "note": note,
-                                "task_id": task_id,
-                                "task_seq": t_seq,
-                            },
-                        )
+                steer_handle = _TaskSteerHandle(ch, cid, task_id, t_seq, base_steer_idx)
 
-                # Execute outside channel lock so SSE readers observe real-time progress
-                out = self.task_handler(cid, task_id, t_seq, prompt, ctx_snapshot, _emit_progress)
+                # Execute outside channel lock so SSE readers & concurrent /steer requests run full-duplex!
+                out = self.task_handler(cid, task_id, t_seq, prompt, ctx_snapshot, steer_handle)
                 for p_note in out.progress_notes:
-                    _emit_progress(p_note)
+                    steer_handle(p_note)
                 self.tasks_executed += 1
 
                 delivered_bytes = out.text.encode("utf-8")
@@ -459,6 +500,44 @@ class PersistentSessionHTTPServer:
                         break
                 return
 
+            # 3b. Full-Duplex Mid-Flight Steer (non-destructive adjustment while task is running!)
+            if method == "POST" and len(parts) == 2 and parts[1] == "steer":
+                doc = load_strict_json(body)
+                if not isinstance(doc, dict):
+                    raise HTTPHandoffError("INVALID_REQUEST", "steer body must be object", status_code=400)
+                adjustment = str(doc.get("adjustment", "")).strip()
+                patch_raw = doc.get("context_patch") or {}
+                if not isinstance(patch_raw, dict):
+                    raise HTTPHandoffError("INVALID_REQUEST", "context_patch must be object", status_code=400)
+                if not adjustment and not patch_raw:
+                    raise HTTPHandoffError("INVALID_REQUEST", "steer requires adjustment or context_patch", status_code=400)
+                validated_patch = {_check_id(k, "ctx key"): str(v) for k, v in patch_raw.items()}
+                with ch.cond:
+                    if ch.closed:
+                        raise HTTPHandoffError("SESSION_CLOSED", "channel is already closed", status_code=409)
+                    ch.shared_context.update(validated_patch)
+                    steer_rec = {
+                        "adjustment": adjustment,
+                        "context_patch": validated_patch,
+                        "steer_seq": len(ch.steers) + 1,
+                    }
+                    ch.steers.append(steer_rec)
+                    ch.append_event_locked(
+                        "task_steered",
+                        {
+                            "adjustment": adjustment,
+                            "channel_id": cid,
+                            "context_patch": validated_patch,
+                            "steer_seq": steer_rec["steer_seq"],
+                        },
+                    )
+                self._send_json(
+                    handler,
+                    200,
+                    {"accepted": True, "channel_id": cid, "steer_seq": steer_rec["steer_seq"]},
+                )
+                return
+
             # 4. Close Persistent Channel
             if method == "POST" and len(parts) == 2 and parts[1] == "close":
                 with ch.cond:
@@ -529,7 +608,7 @@ def parse_sse_frames(raw: bytes) -> list[SSEEvent]:
 
 
 class PersistentSessionClient:
-    """HTTP/1.1 Keep-Alive persistent client with SSE replay and optional multi-task netted clearing."""
+    """HTTP/1.1 Keep-Alive persistent client with SSE replay, mid-flight steer, and netted clearing."""
 
     def __init__(
         self,
@@ -611,6 +690,7 @@ class PersistentSessionClient:
         mandate: Mapping[str, object] | None = None,
         capability_for_mandate: str | None = None,
         trusted_peer_keys: Mapping[str, Mapping[str, bytes]] | None = None,
+        acceptance_spec: object | None = None,
     ) -> dict[str, object]:
         """Open a persistent Keep-Alive channel; optionally bind & reserve a netted session budget once."""
         _check_id(channel_id, "channel_id")
@@ -632,7 +712,12 @@ class PersistentSessionClient:
                 buyer_agent_keypair=self.keypair,
             )
             coord = CommercialHandoffCoordinator(ledger, trusted_peer_keys=trusted_peer_keys)
-            coord.bind_and_fund_session(quote=quote, mandate=mandate, binding=binding)
+            coord.bind_and_fund_session(
+                quote=quote,
+                mandate=mandate,
+                binding=binding,
+                acceptance_spec=acceptance_spec,
+            )
             self._commerce = coord
             self.transaction_id = tx_id
             self.rate_per_unit = int(quote.get("rate", 1))  # type: ignore[arg-type]
@@ -650,6 +735,43 @@ class PersistentSessionClient:
         _, raw = self._request("POST", PERSISTENT_SESSIONS_PATH, _json_bytes(payload))
         self.channel_id = channel_id
         return json.loads(raw.decode("utf-8"))
+
+    def steer_mid_flight(
+        self,
+        adjustment: str,
+        *,
+        context_patch: Mapping[str, str] | None = None,
+    ) -> dict[str, object]:
+        """Send a non-destructive mid-flight steering update concurrently over a sideband socket."""
+        if self.channel_id is None:
+            raise ProtocolError("persistent channel is not open")
+        path = f"{PERSISTENT_SESSIONS_PATH}/{self.channel_id}/steer"
+        body = _json_bytes(
+            {"adjustment": adjustment, "context_patch": dict(context_patch or {})}
+        )
+        auth = sign_http_request(
+            self.keypair, method="POST", path=path, version="1.0", body=body
+        )
+        headers = {
+            HEADER_PROFILE: PROFILE,
+            HEADER_VERSION: "1.0",
+            "Content-Type": "application/json; charset=utf-8",
+            "Content-Length": str(len(body)),
+            **auth,
+        }
+        side_conn = http.client.HTTPConnection(self.host, self.port, timeout=self.timeout)
+        try:
+            side_conn.request("POST", path, body=body, headers=headers)
+            resp = side_conn.getresponse()
+            raw = resp.read()
+            if resp.status >= 400:
+                doc = json.loads(raw.decode("utf-8"))
+                raise HTTPHandoffError(
+                    str(doc["error"]["code"]), str(doc["error"]["detail"]), status_code=resp.status
+                )
+            return json.loads(raw.decode("utf-8"))
+        finally:
+            side_conn.close()
 
     def run_task(
         self,

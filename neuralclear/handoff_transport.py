@@ -28,13 +28,17 @@ from .handoff_resumable import (
     ContextSnapshot,
     HEADER_EXPECTED_CTX_VERSION,
     HEADER_IDENTITY,
+    HEADER_NONCE,
     HEADER_SIGNATURE,
+    HEADER_TIMESTAMP,
     PeerKeyPair,
+    ReplayWindowGuard,
     ResumableSessionStore,
     compute_snapshot_hash,
     sign_http_request,
     verify_http_request_signature,
 )
+from .network_guard import assert_url_ssrf_safe, build_ssrf_safe_opener
 
 TRANSPORT_VERSION = "0.6"
 SUPPORTED_VERSIONS = ("0.6", "0.7", "1.0")
@@ -902,11 +906,11 @@ TurnHandler = Callable[
 
 
 def _no_proxy_opener() -> urllib.request.OpenerDirector:
-    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    return build_ssrf_safe_opener()
 
 
 class HTTPHandoffServer:
-    """Opt-in stdlib HTTP transport server for Handoff v1 (V0.6 & V0.7)."""
+    """Opt-in stdlib HTTP transport server for Handoff v1 (V0.6–V1.2)."""
 
     def __init__(
         self,
@@ -927,6 +931,8 @@ class HTTPHandoffServer:
         session_store: ResumableSessionStore | None = None,
         remote_peers: Mapping[str, RemotePeerConfig] | None = None,
         clock: Callable[[], float] = time.time,
+        replay_clock: Callable[[], float] = time.time,
+        require_anti_replay: bool = False,
     ):
         self.agent_id = _check_id(agent_id, "agent_id")
         if not peer_credentials and not peer_public_keys:
@@ -966,6 +972,8 @@ class HTTPHandoffServer:
         self.session_store = session_store
         self.remote_peers = dict(remote_peers or {})
         self.clock = clock
+        self.require_anti_replay = require_anti_replay
+        self._replay_guard = ReplayWindowGuard(clock=replay_clock)
 
         self._rate_limiter = _SlidingWindowRateLimiter(
             self.limits.rate_limit_requests,
@@ -1171,6 +1179,10 @@ class HTTPHandoffServer:
                     version=ver,
                     body=body,
                     trusted_peer_keys=self._peer_public_keys,
+                    timestamp_header=handler.headers.get(HEADER_TIMESTAMP),
+                    nonce_header=handler.headers.get(HEADER_NONCE),
+                    replay_guard=self._replay_guard,
+                    require_anti_replay=self.require_anti_replay,
                 )
             except ProtocolError as exc:
                 raise HTTPHandoffError("UNAUTHORIZED", str(exc), status_code=401) from exc
@@ -2033,6 +2045,8 @@ class HTTPHandoffClient:
         timeout: float = 30.0,
         auto_retry_on_drop: bool = False,
         max_retries: int = 2,
+        allow_loopback: bool = True,
+        allow_private: bool = True,
     ):
         self.local_agent_id = _check_id(local_agent_id, "local_agent_id")
         clean_url = _check_endpoint_url(base_or_endpoint_url)
@@ -2059,6 +2073,8 @@ class HTTPHandoffClient:
         self.timeout = float(timeout)
         self.auto_retry_on_drop = bool(auto_retry_on_drop)
         self.max_retries = max(0, int(max_retries))
+        self.allow_loopback = bool(allow_loopback)
+        self.allow_private = bool(allow_private)
 
         self.peer_descriptor: dict[str, object] | None = None
         self.handoff: Handoff | None = None
@@ -2077,6 +2093,9 @@ class HTTPHandoffClient:
         extra_headers: Mapping[str, str] | None = None,
         max_response_bytes: int = LIMIT,
     ) -> tuple[int, Mapping[str, str], bytes]:
+        assert_url_ssrf_safe(
+            url, allow_loopback=self.allow_loopback, allow_private=self.allow_private
+        )
         headers: dict[str, str] = {}
         if include_version_headers:
             headers[HEADER_PROFILE] = PROFILE

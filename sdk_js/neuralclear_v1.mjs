@@ -88,9 +88,46 @@ export function signEd25519(seed32, messageBuf) {
   return crypto.sign(null, messageBuf, priv);
 }
 
+const ED25519_P = (1n << 255n) - 19n;
+const ED25519_L = (1n << 252n) + 27742317777372353535851937790883648493n;
+const LOW_ORDER_POINTS_8_HEX = new Set([
+  "01" + "00".repeat(31),
+  "ec" + "ff".repeat(30) + "7f",
+  "00".repeat(32),
+  "00".repeat(31) + "80",
+  "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+  "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85",
+  "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+  "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa",
+]);
+
+function readLittleEndian256(buf32) {
+  let acc = 0n;
+  for (let i = 31; i >= 0; i--) {
+    acc = (acc << 8n) | BigInt(buf32[i]);
+  }
+  return acc;
+}
+
+export function isCanonicalNonTorsionPoint(pt32) {
+  if (!Buffer.isBuffer(pt32) || pt32.length !== 32) return false;
+  if (LOW_ORDER_POINTS_8_HEX.has(pt32.toString("hex"))) return false;
+  const val = readLittleEndian256(pt32);
+  const y = val & ((1n << 255n) - 1n);
+  const sign = val >> 255n;
+  if (y >= ED25519_P || (y === 0n && sign === 1n)) return false;
+  return true;
+}
+
 export function verifyEd25519(pub32, messageBuf, sig64) {
   try {
     if (!Buffer.isBuffer(pub32) || pub32.length !== 32 || !Buffer.isBuffer(sig64) || sig64.length !== 64) {
+      return false;
+    }
+    if (!isCanonicalNonTorsionPoint(pub32) || !isCanonicalNonTorsionPoint(sig64.subarray(0, 32))) {
+      return false;
+    }
+    if (readLittleEndian256(sig64.subarray(32, 64)) >= ED25519_L) {
       return false;
     }
     const pub = crypto.createPublicKey({
@@ -334,9 +371,70 @@ export function verifyEscrowReceipt(receipt, chain, trustedKeys) {
   return true;
 }
 
-export function signHttpRequest(peerId, keyId, seed32, method, path, version, bodyBuf = Buffer.alloc(0)) {
+export class NodeReplayGuard {
+  constructor(maxSkewSec = 30, maxEntries = 16384) {
+    this.maxSkewSec = maxSkewSec;
+    this.maxEntries = maxEntries;
+    this.seen = new Map();
+  }
+
+  checkSkew(tsSec, nowSec = Math.floor(Date.now() / 1000)) {
+    if (Math.abs(nowSec - tsSec) > this.maxSkewSec) {
+      throw new ProtocolError("UNAUTHORIZED", "TIMESTAMP_SKEW_EXCEEDED", 401);
+    }
+    return nowSec;
+  }
+
+  admitVerifiedNonce(peerId, nonce, nowSec = Math.floor(Date.now() / 1000)) {
+    const cutoff = nowSec - (this.maxSkewSec * 2 + 5);
+    for (const [k, at] of this.seen.entries()) {
+      if (at < cutoff) this.seen.delete(k);
+      else break;
+    }
+    const key = `${peerId}:${nonce}`;
+    if (this.seen.has(key)) {
+      throw new ProtocolError("UNAUTHORIZED", "REPLAY_DETECTED", 401);
+    }
+    this.seen.set(key, nowSec);
+    if (this.seen.size > this.maxEntries) {
+      const oldest = this.seen.keys().next().value;
+      this.seen.delete(oldest);
+    }
+  }
+}
+
+export function signHttpRequest(peerId, keyId, seed32, method, path, version, bodyBuf = Buffer.alloc(0), opts = {}) {
+  const includeReplay =
+    opts.includeReplayHeaders !== undefined
+      ? Boolean(opts.includeReplayHeaders)
+      : opts.timestamp !== undefined || opts.nonce !== undefined || !["0.6", "0.7"].includes(version);
+  const bodySha = crypto.createHash("sha256").update(bodyBuf).digest("hex");
+  if (includeReplay) {
+    const ts = opts.timestamp !== undefined ? Number(opts.timestamp) : Math.floor(Date.now() / 1000);
+    const nonce = opts.nonce !== undefined ? String(opts.nonce) : crypto.randomBytes(12).toString("hex");
+    const envelopeV2 = {
+      body_sha256: bodySha,
+      key_id: keyId,
+      method: method.toUpperCase(),
+      nonce,
+      path,
+      peer: peerId,
+      timestamp: ts,
+      version,
+    };
+    const sig = signEd25519(
+      seed32,
+      Buffer.concat([Buffer.from("NeuralClear/handoff-auth/v2\n", "ascii"), canonicalAscii(envelopeV2)])
+    ).toString("hex");
+    return {
+      "X-NeuralClear-Identity": `${peerId}:${keyId}`,
+      "X-NeuralClear-Signature": sig,
+      "X-NeuralClear-Timestamp": String(ts),
+      "X-NeuralClear-Nonce": nonce,
+    };
+  }
   const envelope = {
-    body_sha256: crypto.createHash("sha256").update(bodyBuf).digest("hex"),
+    body_sha256: bodySha,
     key_id: keyId,
     method: method.toUpperCase(),
     path,
@@ -353,7 +451,19 @@ export function signHttpRequest(peerId, keyId, seed32, method, path, version, bo
   };
 }
 
-export function verifyHttpRequest(identityHdr, sigHdr, method, path, version, bodyBuf, trustedPeerKeys) {
+export function verifyHttpRequest(
+  identityHdr,
+  sigHdr,
+  method,
+  path,
+  version,
+  bodyBuf,
+  trustedPeerKeys,
+  tsHdr = "",
+  nonceHdr = "",
+  replayGuard = null,
+  requireAntiReplay = false
+) {
   if (!identityHdr || !identityHdr.includes(":")) {
     throw new ProtocolError("UNAUTHORIZED", "malformed X-NeuralClear-Identity", 401);
   }
@@ -361,6 +471,42 @@ export function verifyHttpRequest(identityHdr, sigHdr, method, path, version, bo
   const peerMap = trustedPeerKeys[peerId];
   if (!peerMap || !peerMap[keyId] || !/^[0-9a-f]{128}$/.test(sigHdr || "")) {
     throw new ProtocolError("UNAUTHORIZED", "unknown key or invalid signature hex", 401);
+  }
+  const hasTs = Boolean(tsHdr && tsHdr.trim());
+  const hasNonce = Boolean(nonceHdr && nonceHdr.trim());
+  if (requireAntiReplay && !(hasTs && hasNonce)) {
+    throw new ProtocolError("UNAUTHORIZED", "MISSING_REPLAY_HEADERS", 401);
+  }
+  if (hasTs !== hasNonce) {
+    throw new ProtocolError("UNAUTHORIZED", "MALFORMED_REPLAY_HEADERS", 401);
+  }
+  if (hasTs && hasNonce) {
+    const tsStr = tsHdr.trim();
+    const nonceStr = nonceHdr.trim();
+    if (!/^\d+$/.test(tsStr) || nonceStr.length < 1 || nonceStr.length > 128) {
+      throw new ProtocolError("UNAUTHORIZED", "MALFORMED_REPLAY_HEADERS", 401);
+    }
+    const tsInt = Number(tsStr);
+    const verifiedNow = replayGuard ? replayGuard.checkSkew(tsInt) : Math.floor(Date.now() / 1000);
+    const envelopeV2 = {
+      body_sha256: crypto.createHash("sha256").update(bodyBuf).digest("hex"),
+      key_id: keyId,
+      method: method.toUpperCase(),
+      nonce: nonceStr,
+      path,
+      peer: peerId,
+      timestamp: tsInt,
+      version,
+    };
+    const msgV2 = Buffer.concat([
+      Buffer.from("NeuralClear/handoff-auth/v2\n", "ascii"),
+      canonicalAscii(envelopeV2),
+    ]);
+    if (!verifyEd25519(peerMap[keyId], msgV2, Buffer.from(sigHdr, "hex"))) {
+      throw new ProtocolError("UNAUTHORIZED", "Ed25519 v2 request signature invalid", 401);
+    }
+    if (replayGuard) replayGuard.admitVerifiedNonce(peerId, nonceStr, verifiedNow);
+    return peerId;
   }
   const envelope = {
     body_sha256: crypto.createHash("sha256").update(bodyBuf).digest("hex"),
@@ -603,6 +749,7 @@ export class NodeHandoffServer {
     this.sessions = new Map();
     this.seenSessions = new Set();
     this.artifacts = new Map();
+    this.replayGuard = new NodeReplayGuard(30, 16384);
     this.server = http.createServer((req, res) => this._handle(req, res));
   }
 
@@ -720,8 +867,22 @@ export class NodeHandoffServer {
 
     if (idHdr && sigHdr) {
       const ver = req.headers["x-neuralclear-version"] || "";
+      const tsHdr = req.headers["x-neuralclear-timestamp"] || "";
+      const nonceHdr = req.headers["x-neuralclear-nonce"] || "";
       const body = ["POST", "PUT"].includes(req.method) ? await this._readBoundedBody(req, maxB) : Buffer.alloc(0);
-      const peer = verifyHttpRequest(idHdr, sigHdr, req.method, path, ver, body, this.peerPublicKeys);
+      const peer = verifyHttpRequest(
+        idHdr,
+        sigHdr,
+        req.method,
+        path,
+        ver,
+        body,
+        this.peerPublicKeys,
+        tsHdr,
+        nonceHdr,
+        this.replayGuard,
+        false
+      );
       return [peer, body];
     }
 
@@ -1169,8 +1330,141 @@ export class NodeSharedContextClient {
   }
 }
 
+const CAUSAL_KINDS = new Set([
+  "handoff",
+  "question",
+  "answer",
+  "steer",
+  "progress",
+  "deliver",
+  "revise",
+  "accept",
+  "cancel",
+]);
+
+export function decodeBinaryNcbf(frameBuf) {
+  if (!Buffer.isBuffer(frameBuf) || frameBuf.length < 46) {
+    throw new ProtocolError("INVALID_NCBF", "NCBF frame truncated", 400);
+  }
+  const magic = frameBuf.subarray(0, 5);
+  if (!magic.equals(Buffer.from("NCBF\x01", "ascii")) || frameBuf[5] !== 0) {
+    throw new ProtocolError("INVALID_NCBF", "bad NCBF magic or flags", 400);
+  }
+  const hLen = frameBuf.readUInt32BE(6);
+  const pLen = frameBuf.readUInt32BE(10);
+  if (
+    hLen === 0 ||
+    hLen > 65536 ||
+    pLen > 16777216 ||
+    14 + hLen + pLen + 32 !== frameBuf.length
+  ) {
+    throw new ProtocolError("INVALID_NCBF", "NCBF length mismatch", 400);
+  }
+  const core = frameBuf.subarray(0, frameBuf.length - 32);
+  const trailer = frameBuf.subarray(frameBuf.length - 32);
+  const calcTrailer = crypto.createHash("sha256").update(core).digest();
+  if (!crypto.timingSafeEqual(trailer, calcTrailer)) {
+    throw new ProtocolError("INVALID_NCBF", "NCBF trailer SHA-256 mismatch", 400);
+  }
+  const headerObj = parseStrictJsonBytes(frameBuf.subarray(14, 14 + hLen), 65536);
+  if (!headerObj || typeof headerObj !== "object" || Array.isArray(headerObj)) {
+    throw new ProtocolError("INVALID_NCBF", "NCBF header must be JSON object", 400);
+  }
+  for (const k of ["msg_id", "session", "from", "to", "kind", "content_type"]) {
+    if (typeof headerObj[k] !== "string" || !headerObj[k].trim()) {
+      throw new ProtocolError("INVALID_NCBF", `invalid NCBF field ${k}`, 400);
+    }
+  }
+  for (const idKey of ["msg_id", "session", "from", "to"]) {
+    if (!ID_RE.test(headerObj[idKey])) {
+      throw new ProtocolError("INVALID_NCBF", `invalid NCBF identifier ${idKey}`, 400);
+    }
+  }
+  if (!MEDIA_RE.test(headerObj.content_type)) {
+    throw new ProtocolError("INVALID_NCBF", "invalid NCBF content_type", 400);
+  }
+  if (headerObj.from === headerObj.to) {
+    throw new ProtocolError("INVALID_NCBF", "from and to must differ", 400);
+  }
+  if (!CAUSAL_KINDS.has(headerObj.kind)) {
+    throw new ProtocolError("INVALID_NCBF", `unsupported causal kind ${headerObj.kind}`, 400);
+  }
+  if (!Number.isInteger(headerObj.stream_seq) || headerObj.stream_seq < 1) {
+    throw new ProtocolError("INVALID_NCBF", "stream_seq must be positive integer", 400);
+  }
+  const inReplyTo = headerObj.in_reply_to ?? "";
+  const supersedes = headerObj.supersedes ?? "";
+  if (typeof inReplyTo !== "string" || typeof supersedes !== "string") {
+    throw new ProtocolError("INVALID_NCBF", "in_reply_to/supersedes must be string", 400);
+  }
+  if (inReplyTo && !ID_RE.test(inReplyTo)) {
+    throw new ProtocolError("INVALID_NCBF", "invalid in_reply_to id", 400);
+  }
+  if (supersedes && !ID_RE.test(supersedes)) {
+    throw new ProtocolError("INVALID_NCBF", "invalid supersedes id", 400);
+  }
+  const ctxPatch = headerObj.context_patch ?? {};
+  if (!ctxPatch || typeof ctxPatch !== "object" || Array.isArray(ctxPatch)) {
+    throw new ProtocolError("INVALID_NCBF", "context_patch must be object", 400);
+  }
+  for (const [ck, cv] of Object.entries(ctxPatch)) {
+    if (!ID_RE.test(ck)) {
+      throw new ProtocolError("INVALID_NCBF", "invalid context_patch key", 400);
+    }
+    if (typeof cv !== "string" || !cv.trim()) {
+      throw new ProtocolError("INVALID_NCBF", "context_patch values must be non-blank strings", 400);
+    }
+  }
+  const payload = frameBuf.subarray(14 + hLen, 14 + hLen + pLen);
+  const payloadSha = crypto.createHash("sha256").update(payload).digest("hex");
+  if (payloadSha !== headerObj.payload_sha256) {
+    throw new ProtocolError("INVALID_NCBF", "NCBF payload_sha256 mismatch", 400);
+  }
+  const canonicalUtf8 = (val) => {
+    if (val === null || typeof val !== "object") return JSON.stringify(val);
+    if (Array.isArray(val)) return "[" + val.map(canonicalUtf8).join(",") + "]";
+    const keys = Object.keys(val).sort();
+    return "{" + keys.map((k) => `${JSON.stringify(k)}:${canonicalUtf8(val[k])}`).join(",") + "}";
+  };
+  const semMeta = {
+    content_type: headerObj.content_type,
+    context_patch: ctxPatch,
+    from: headerObj.from,
+    in_reply_to: inReplyTo,
+    kind: headerObj.kind,
+    msg_id: headerObj.msg_id,
+    payload_sha256: payloadSha,
+    payload_size: payload.length,
+    session: headerObj.session,
+    stream_seq: headerObj.stream_seq,
+    supersedes,
+    to: headerObj.to,
+  };
+  const semJson = Buffer.from(canonicalUtf8(semMeta), "utf-8");
+  const semanticDigest = crypto
+    .createHash("sha256")
+    .update(Buffer.from("NeuralClear/causal-envelope/v1\n", "ascii"))
+    .update(semJson)
+    .digest("hex");
+  return { header: headerObj, payload, semanticDigest };
+}
+
 async function runCli() {
   const args = process.argv.slice(2);
+  if (args[0] === "--verify-ncbf" && args[1]) {
+    const raw = fs.readFileSync(args[1]);
+    const decoded = decodeBinaryNcbf(raw);
+    console.log(
+      JSON.stringify({
+        ok: true,
+        msg_id: decoded.header.msg_id,
+        kind: decoded.header.kind,
+        payload_bytes: decoded.payload.length,
+        semantic_digest: decoded.semanticDigest,
+      })
+    );
+    return;
+  }
   if (args[0] === "--verify-escrow-vectors" && args[1]) {
     const doc = JSON.parse(fs.readFileSync(args[1], "utf-8"));
     const key = Buffer.from(doc.key_hex, "hex");

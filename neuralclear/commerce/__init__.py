@@ -1,5 +1,6 @@
-"""L5 Commerce layer (optional): zero-sum clearing, StrictEscrowLedger, session netting, and rail ports."""
+"""L5 Commerce layer (optional): zero-sum clearing, StrictEscrowLedger, AcceptanceSpec, and rail ports."""
 
+from ..acceptance_predicates import AcceptanceSpec
 from ..clearing import ClearingLedger, EscrowWorkflow
 from ..core import Ledger, Quote, ResourceUnit, SettlementCredit, SpendingMandate, Transaction
 from ..escrow import EscrowLedger
@@ -14,6 +15,7 @@ from ..strict_escrow import StrictEscrowLedger
 from ..stripe_channel import StripeChannel
 
 __all__ = [
+    "AcceptanceSpec",
     "ClearingLedger",
     "CommercialHandoffCoordinator",
     "EscrowLedger",

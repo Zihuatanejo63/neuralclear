@@ -127,8 +127,46 @@ modifying legacy `server/app.py` routes.
    - **Persistent Keep-Alive SSE Sessions & Netted Clearing (`neuralclear/persistent_session.py`)**:
      `/neuralclear/persistent/sessions` reuses HTTP/1.1 Keep-Alive sockets across
      `Task 1 … Task N`, streams `text/event-stream` updates replayable via
-     `Last-Event-ID`, appends verified per-task deliveries (`NeuralClear/result/v1\n`)
-     to a single `StrictEscrowLedger` hash chain, and settles net once on `/close`.
+     `Last-Event-ID`, supports concurrent mid-flight `POST .../steer` updates
+     (`task_steered` SSE events), appends verified per-task deliveries
+     (`NeuralClear/result/v1\n`) passing optional deterministic `AcceptanceSpec`
+     predicates to a single `StrictEscrowLedger` hash chain, and settles net once on `/close`.
+7. **Foundation hardening & Narrow-Waist wire bindings (v1.2 candidate)**:
+   - **Strict RFC 8032 & 8-Point Torsion Rejection (`neuralclear/crypto_accel.py`, `sdk_js/neuralclear_v1.mjs`)**:
+     Both OpenSSL-accelerated and pure-Python Ed25519 verifiers MUST reject non-canonical
+     encodings (`y >= P`, `-0`, `S >= L`) and all 8 low-order Edwards25519 torsion
+     points on both public keys and signature `R` components.
+   - **HTTP `auth/v2` Timestamp + Nonce Anti-Replay (`NeuralClear/handoff-auth/v2\n`)**:
+     Version `1.0+` HTTP requests carry `X-NeuralClear-Timestamp` (epoch seconds) and
+     `X-NeuralClear-Nonce` signed under `NeuralClear/handoff-auth/v2\n` over
+     `canonical({body_sha256, key_id, method, nonce, path, peer, timestamp, version})`.
+     Verifiers MUST validate clock skew and Ed25519 signature BEFORE recording
+     `(peer, nonce)` in `ReplayWindowGuard` / `NodeReplayGuard` to prevent
+     unauthenticated nonce-cache poisoning.
+   - **Public-Internet SSRF Defense (`neuralclear/network_guard.py`)**:
+     Outbound transports unwrap IPv4-mapped IPv6 (`::ffff:...`), unconditionally
+     block cloud metadata (`169.254.0.0/16`), link-local (`fe80::/10`), and
+     unspecified addresses, block loopback/RFC1918/CGNAT when `allow_loopback=False`,
+     and forbid all HTTP `3xx` redirects (`SSRF_REDIRECT_BLOCKED`).
+   - **Self-Certifying Identities & Key Rotation (`neuralclear/identity.py`)**:
+     `did:nc:ed25519:<base64url(pub0)>` anchors root key identity without central
+     registries; rotations (`NeuralClear/key-rotation/v1\n`) require dual Ed25519
+     signatures from both outgoing and incoming keys; terminal revocations sign
+     `NeuralClear/key-revoke/v1\n`.
+   - **Crash-Durable Vault, Taint Isolation & Two-Phase Side-Effect Saga (`neuralclear/shared_context.py`, `neuralclear/taint_and_effects.py`)**:
+     `SharedContextVault(..., journal_path=...)` persists hash-chained mutations
+     (`NeuralClear/shared-context-journal/v1\n`) and `fsync`ed `.blobs/<sha256>.bin`
+     sidecars so `revoked_grants` survive restarts. `TaintedValue` and
+     `InstructionRailGuard` isolate `peer_untrusted_data` from `owner_instruction`
+     rails unless promoted via `NeuralClear/taint-promotion/v1\n`. External
+     `effectful` capabilities require `EffectPlanProposal` (`NeuralClear/effect-plan/v1\n`)
+     plus `EffectCommitToken` (`NeuralClear/effect-commit/v1\n`), crash-durable
+     idempotency (`NeuralClear/effect-journal/v1\n`), and `SagaCoordinator`
+     reverse-order compensation.
+   - **Narrow-Waist `CausalEnvelope` & Binary `NCBF-v1` Framing (`neuralclear/narrow_waist.py`, `sdk_js/neuralclear_v1.mjs`)**:
+     `CausalEnvelope` defines a wire-independent `semantic_digest` (`NeuralClear/causal-envelope/v1\n`)
+     identical across `JSON-UTF8` and zero-Base64 binary frames:
+     `NCBF\x01 || Flags(1B=0) || HeaderLen(u32be) || PayloadLen(u32be) || HeaderUTF8 || RawPayload || SHA256(32B)`.
 
 ### Commerce scope
 

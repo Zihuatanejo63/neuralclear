@@ -148,7 +148,7 @@ def sign_handoff_delivery(
 
 
 class CommercialHandoffCoordinator:
-    """Explicitly bridges StrictEscrowLedger + SignedMandate with a Handoff session."""
+    """Explicitly bridges StrictEscrowLedger + SignedMandate + optional AcceptanceSpec with a Handoff session."""
 
     def __init__(
         self,
@@ -160,6 +160,7 @@ class CommercialHandoffCoordinator:
         self.trusted_peer_keys = trusted_peer_keys
         self._by_tx: dict[str, dict[str, object]] = {}
         self._by_session: dict[str, str] = {}
+        self._acceptance_specs: dict[str, object] = {}
         self._seen_delivery_seqs: set[tuple[str, int]] = set()
 
     def bind_and_fund_session(
@@ -168,8 +169,11 @@ class CommercialHandoffCoordinator:
         quote: Mapping[str, object],
         mandate: Mapping[str, object],
         binding: Mapping[str, object],
+        acceptance_spec: object | None = None,
     ) -> dict[str, object]:
         """Validate mandate & binding, reserve escrow budget + fee_limit, and enter TASK_RUNNING."""
+        if acceptance_spec is not None and not hasattr(acceptance_spec, "verify_payload"):
+            raise ProtocolError("acceptance_spec must provide verify_payload(bytes)")
         verified = verify_commercial_binding(
             binding, trusted_peer_keys=self.trusted_peer_keys
         )
@@ -197,6 +201,8 @@ class CommercialHandoffCoordinator:
         state = self.ledger.start_task(tx_id)
         self._by_tx[tx_id] = verified
         self._by_session[session_id] = tx_id
+        if acceptance_spec is not None:
+            self._acceptance_specs[tx_id] = acceptance_spec
         return state
 
     def meter_signed_delivery(
@@ -210,7 +216,7 @@ class CommercialHandoffCoordinator:
         result_record: Mapping[str, object],
         proof: Mapping[str, object],
     ) -> dict[str, object]:
-        """Verify delivered bytes match signed result_record + session binding, then meter."""
+        """Verify delivered bytes match signed record + optional AcceptanceSpec, then meter."""
         bound = self._by_tx.get(transaction_id)
         if bound is None or bound["session"] != session_id:
             raise ProtocolError("delivery session is not bound to transaction_id")
@@ -230,6 +236,12 @@ class CommercialHandoffCoordinator:
         provider_id = str(bound["provider"])
         p_keys = self.ledger._providers.get(provider_id, {})
         verify_result(dict(result_record), dict(proof), transaction_id, p_keys)
+
+        # Deterministic objective acceptance gate BEFORE crediting metered usage!
+        spec = self._acceptance_specs.get(transaction_id)
+        if spec is not None:
+            spec.verify_payload(actual_delivered_bytes)  # type: ignore[attr-defined]
+
         entry = self.ledger.meter_verified(
             transaction_id, units, dict(result_record), dict(proof)
         )

@@ -83,9 +83,37 @@ channel adapter, and independent offline verifier (`neuralclear.verify`).
   loopback HTTP comparison across UI polling, stateless full-schema API, plain
   bilateral A2A, and NeuralClear substrate (`tests/test_substrate_v11.py`).
 
+## 1.2 / Timeless Foundation Hardening & Narrow-Waist Wire Bindings (completed in repo)
+
+- **OpenSSL Ed25519 Acceleration + 8-Point Torsion Defense**
+  (`neuralclear/crypto_accel.py`, `sdk_js/neuralclear_v1.mjs`): Constant-time
+  OpenSSL Ed25519 (with automatic pure-Python fallback) enforcing strict RFC
+  8032 canonical scalars and rejecting all 8 Edwards25519 low-order torsion
+  points identically across Python and Node.js (**8.56×** 4-way benchmark
+  speedup: `1,234 ms` → `144 ms`).
+- **HTTP `auth/v2` Anti-Replay, Public SSRF Guard & `did:nc` Key Continuity**
+  (`neuralclear/handoff_resumable.py`, `neuralclear/network_guard.py`,
+  `neuralclear/identity.py`): Post-signature `ReplayWindowGuard` (`Timestamp + Nonce`),
+  IPv4-mapped IPv6 / cloud metadata (`169.254/16`) / HTTP `3xx` redirect
+  blocking, and decentralized `did:nc:ed25519` dual-signed key rotation chains.
+- **Crash-Durable Vault, Taint Isolation & Two-Phase Side-Effect Saga**
+  (`neuralclear/shared_context.py`, `neuralclear/taint_and_effects.py`):
+  Hash-chained `fsync`ed `SharedContextVault` journal preserving `revoked_grants`
+  across restarts; `TaintedValue` + `InstructionRailGuard` indirect
+  prompt-injection isolation; and `EffectPlan` → `EffectCommitToken` →
+  crash-durable `IdempotentEffectCoordinator` + `SagaCoordinator` rollback.
+- **Narrow-Waist `NCBF-v1` Binary Wire, Mid-Flight `steer` & `AcceptanceSpec`**
+  (`neuralclear/narrow_waist.py`, `neuralclear/persistent_session.py`,
+  `neuralclear/acceptance_predicates.py`, `tests/test_foundation_v12.py`):
+  Transport-independent `CausalEnvelope` across `JSON-UTF8` and zero-Base64
+  `NCBF-v1` binary frames (verified bit-for-bit across Python and Node.js),
+  concurrent mid-flight `steer` over persistent SSE sessions, and deterministic
+  `AcceptanceSpec` predicates blocking signed-garbage deliveries before escrow
+  metering.
+
 ## External governance gates before removing `experimental: true`
 
 1. Conformance validation by an unrelated external team from `SPEC.md` alone.
-2. External third-party cryptographic/security review and constant-time key
-   backends (`cryptography` / HSM) for production internet deployments.
+2. External third-party cryptographic/security review and HSM key management for
+   high-value production internet deployments.
 3. Licensed custody/compliance partners for any real-money settlement rail.
