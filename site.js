@@ -41,7 +41,7 @@
       m3Label: "Confidential Keys",
       m4Label: "Verified Suite",
       illCaption:
-        "Interactive topology model anchored to the published 9-task loopback benchmark · Not live network traffic",
+        "Interactive topology model anchored to the project's 9-task localhost loopback benchmark · Not live network traffic",
       portalKicker: "Five Modular Layers",
       portalTitle: "Engineered like a system.\nAdoptable one piece at a time.",
       lKicker: "L1 – L5 Architecture",
@@ -51,13 +51,13 @@
         "CausalEnvelope unites human-readable JSON-UTF8 and zero-Base64 binary NCBF-v1 under one canonical digest, bridging MCP and A2A with pinned-IP DNS guards.",
       l2Title: "Progressive Schema & Vault",
       l2Body:
-        "Eliminates 99.55% of schema prompt bloat via Tier 0–2 ETag caching, while SharedContextVault stores multimodal assets once under revocable nc-grant:v1 tokens.",
+        "On the project's localhost loopback benchmark, eliminates 99.55% of schema prompt bloat via Tier 0–2 ETag caching, while SharedContextVault stores multimodal assets once under revocable nc-grant:v1 tokens.",
       l3Title: "Full-Duplex Stream & Steer",
       l3Body:
         "One persistent HTTP/1.1 Keep-Alive SSE socket per specialist streams milestones with Last-Event-ID recovery and mid-flight steer updates without restarting work.",
       l4Title: "Cryptographic Authority & Saga",
       l4Body:
-        "8.56× faster OpenSSL Ed25519 with 8-point torsion defense, self-certifying did:nc key rotation, TaintedValue isolation, and two-phase EffectCommitToken rollback.",
+        "OpenSSL Ed25519 with 8-point torsion defense, self-certifying did:nc key rotation, TaintedValue isolation, and two-phase EffectCommitToken rollback.",
       l5Title: "Netted Settlement & Receipts",
       l5Body:
         "AcceptanceSpec validates deliverables before metering. Complementary to per-call HTTP x402: reconcile dozens of micro-actions into one verifiable receipt on any rail.",
@@ -73,7 +73,7 @@
       bTitle: "Scale the workload, feel the quiet efficiency.",
       bScale: "Tasks / specialist",
       bNote:
-        "On 127.0.0.1 TCP sockets, Mode 4 completes 39 authenticated HTTP/SSE turns in ~144 ms (8.56× faster with OpenSSL Ed25519, with zero-dependency Python fallback).",
+        "Project localhost loopback benchmark: wire −94.35% (1,263,663 B to 71,365 B), schema −99.55% (822,213 B to 3,740 B), leaks 18 to 0.",
       bLink: "Benchmark report",
       sKicker: "Resilient by Construction · V1.3 Hardening",
       sTitle1: "Untrusted inputs,",
@@ -137,7 +137,7 @@
       m2Label: "Schema 提示词",
       m3Label: "私有敏感密钥",
       m4Label: "双栈验证套件",
-      illCaption: "基于已发布的 9 任务本地环回实测建模 · 仅作拓扑示意，非实时网络流量",
+      illCaption: "基于本项目 9 任务 localhost loopback 实测建模 · 仅作拓扑示意，非实时网络流量",
       portalKicker: "五层解耦架构",
       portalTitle: "如精密系统般浑然一体，\n亦可逐层优雅接入。",
       lKicker: "L1 – L5 模块化基座",
@@ -147,13 +147,13 @@
         "CausalEnvelope 将可读的 JSON-UTF8 与零 Base64 二进制 NCBF-v1 统一在同一份规范摘要下，内置固定 IP 防重绑定并无缝桥接 MCP 与 A2A。",
       l2Title: "渐进披露与共享保险库",
       l2Body:
-        "依托 Tier 0–2 与 ETag/304 缓存削减 99.55% 的 Schema 提示词体积；多模态资产在 SharedContextVault 仅存一份，凭可吊销的 nc-grant:v1 范围拉取。",
+        "本项目 localhost loopback 实测中，依托 Tier 0–2 与 ETag/304 缓存削减 99.55% 的 Schema 提示词体积；多模态资产在 SharedContextVault 仅存一份，凭可吊销的 nc-grant:v1 范围拉取。",
       l3Title: "全双工流式连接与纠偏",
       l3Body:
         "每位专家智能体仅复用 1 条 Keep-Alive SSE 长连接，支持 Last-Event-ID 断线续传，并可在执行中途无损注入 steer 调整指令。",
       l4Title: "密码学身份与两阶段门禁",
       l4Body:
-        "恒定时间 OpenSSL 加速 Ed25519（8.56×）并拦截 8 阶扭点，支持自证明 did:nc 双签轮换、污点数据隔离与两阶段 Saga 回滚。",
+        "恒定时间 OpenSSL 加速 Ed25519 并拦截 8 阶扭点，支持自证明 did:nc 双签轮换、污点数据隔离与两阶段 Saga 回滚。",
       l5Title: "净额清结算与可验证收据",
       l5Body:
         "AcceptanceSpec 在计量前校验交付物。与单次 HTTP x402 天然互补：将数十次微调用哈希链归并为一份跨任意支付轨道的签名净额收据。",
@@ -169,7 +169,7 @@
       bTitle: "拖动任务规模，感受安静的效率跃迁。",
       bScale: "每专家任务数",
       bNote:
-        "在 127.0.0.1 真实套接字上，模式 4 完成 39 轮认证交互仅需约 144 ms（启用 OpenSSL Ed25519 提速 8.56 倍，亦支持零依赖纯 Python 回退）。",
+        "本项目 localhost loopback 实测：网络传输从 1,263,663 B 降至 71,365 B（−94.35%），Schema 提示词从 822,213 B 降至 3,740 B（−99.55%），私有字段泄露从 18 次降至 0。",
       bLink: "查看完整基准报告",
       sKicker: "原生韧性设计 · V1.3 红队加固",
       sTitle1: "面对不可信输入，",
@@ -256,8 +256,9 @@
   const SNIPPETS = [
     {
       label: "Quickstart CLI",
-      code: `git clone -b codex-local-rounds-2026-10-22 https://github.com/Zihuatanejo63/neuralclear.git
+      code: `git clone https://github.com/Zihuatanejo63/neuralclear.git
 cd neuralclear
+git checkout v1.3.1
 
 # Run 183 unit tests + bi-directional Python↔Node conformance
 python3 -B -m unittest discover -s tests -v

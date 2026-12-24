@@ -5,24 +5,24 @@
   "homepage": "https://www.neuralclear.org/",
   "languages": ["en", "zh-CN"],
   "status": "prototype",
-  "latest_protocol_commit": "1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e",
+  "latest_protocol_commit": "bc02c4381d573a1b407eb189e6e812b25eee5565",
   "public_execution_endpoint": null,
   "skills": [
     {
       "id": "inspect-architecture",
-      "url": "https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/ARCHITECTURE.md"
+      "url": "https://github.com/Zihuatanejo63/neuralclear/blob/v1.3.1/ARCHITECTURE.md"
     },
     {
       "id": "inspect-protocol-spec",
-      "url": "https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/SPEC.md"
+      "url": "https://github.com/Zihuatanejo63/neuralclear/blob/v1.3.1/SPEC.md"
     },
     {
       "id": "inspect-four-way-benchmark",
-      "url": "https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/docs/benchmark-four-way-substrate.md"
+      "url": "https://github.com/Zihuatanejo63/neuralclear/blob/v1.3.1/docs/benchmark-four-way-substrate.md"
     },
     {
       "id": "inspect-security-audit",
-      "url": "https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/docs/v1-conformance-and-security-audit.md"
+      "url": "https://github.com/Zihuatanejo63/neuralclear/blob/v1.3.1/docs/v1-conformance-and-security-audit.md"
     },
     {
       "id": "inspect-escrow-evidence",

@@ -7,19 +7,19 @@ NeuralClear provides the narrow waist for heterogeneous agents to discover capab
 
 ## Architecture (`L1`–`L5` Independent Layers)
 - **L1 Connectivity & Narrow Waist**: Canonical `CausalEnvelope` (`NeuralClear/causal-envelope/v1`) with dual `JSON-UTF8` and zero-Base64 binary `NCBF-v1` wire framing, `auth/v2` `Timestamp+Nonce` HTTP/1.1 Keep-Alive, pinned-IP DNS-rebinding/SSRF guard, A2A Agent Cards, and MCP JSON-RPC 2.0 stdio bridge.
-- **L2 Context & Progressive Schema**: 3-Tier Progressive Capability Disclosure (`Tier 0` `< 400 B` summary, `Tier 1` domain matches, `Tier 2` `ETag/304` signed schemas — `-99.55%` schema prompt bytes) + crash-durable `SharedContextVault` (`nc-grant:v1`, `-94.35%` wire bytes, `0` private leaks).
+- **L2 Context & Progressive Schema**: 3-Tier Progressive Capability Disclosure (`Tier 0` `< 400 B` summary, `Tier 1` domain matches, `Tier 2` `ETag/304` signed schemas) + crash-durable `SharedContextVault` (`nc-grant:v1`). Project localhost loopback benchmark: schema `-99.55%` (`822,213 B` to `3,740 B`), wire `-94.35%` (`1,263,663 B` to `71,365 B`), private leaks `18` to `0`.
 - **L3 Collaboration**: Bilateral handoff state machine, `ResumableSessionStore`, persistent Keep-Alive SSE (`Last-Event-ID`) `AgentSession` with mid-flight non-destructive `steer`, and `SagaCoordinator` reverse compensation.
-- **L4 Trust & Authority**: OpenSSL-accelerated Ed25519 (`8.56x` speedup) with 8-point torsion rejection and zero-dependency Python/Node.js parity, self-certifying `did:nc:ed25519` dual-signed key rotation, `TaintedValue` (`peer_untrusted_data`) isolation, and two-phase `EffectCommitToken`.
+- **L4 Trust & Authority**: OpenSSL-accelerated Ed25519 with 8-point torsion rejection and zero-dependency Python/Node.js parity, self-certifying `did:nc:ed25519` dual-signed key rotation, `TaintedValue` (`peer_untrusted_data`) isolation, and two-phase `EffectCommitToken`.
 - **L5 Commerce (Optional)**: Deterministic `AcceptanceSpec` pre-metering gates, `StrictEscrowLedger`, hash-chained multi-task session netting, `k-of-n` dispute resolution, and rail-agnostic settlement adapters.
 
 ## Implementation, Benchmarks & Verification
 - [Repository](https://github.com/Zihuatanejo63/neuralclear)
-- [V1.3.1 Hardened Protocol Branch (`1bb6ff5`, 183 tests / 0 failures)](https://github.com/Zihuatanejo63/neuralclear/tree/codex-local-rounds-2026-10-22)
-- [Architecture Overview (`L1`–`L5`)](https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/ARCHITECTURE.md)
-- [Protocol Specification (`SPEC.md`)](https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/SPEC.md)
-- [Four-Way Collaboration Benchmark Report](https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/docs/benchmark-four-way-substrate.md)
-- [V1 Conformance & Security Audit](https://github.com/Zihuatanejo63/neuralclear/blob/1bb6ff517a28ae6b23e4662ea4a2ac6f465fcb4e/docs/v1-conformance-and-security-audit.md)
-- [GitHub Actions CI Matrix (`codex-local-rounds-2026-10-22`)](https://github.com/Zihuatanejo63/neuralclear/actions?query=branch%3Acodex-local-rounds-2026-10-22)
+- [V1.3.1 Hardened Protocol (`v1.3.1`, 183 tests / 0 failures)](https://github.com/Zihuatanejo63/neuralclear/tree/v1.3.1)
+- [Architecture Overview (`L1`–`L5`)](https://github.com/Zihuatanejo63/neuralclear/blob/v1.3.1/ARCHITECTURE.md)
+- [Protocol Specification (`SPEC.md`)](https://github.com/Zihuatanejo63/neuralclear/blob/v1.3.1/SPEC.md)
+- [Four-Way Collaboration Benchmark Report](https://github.com/Zihuatanejo63/neuralclear/blob/v1.3.1/docs/benchmark-four-way-substrate.md)
+- [V1 Conformance & Security Audit](https://github.com/Zihuatanejo63/neuralclear/blob/v1.3.1/docs/v1-conformance-and-security-audit.md)
+- [GitHub Actions CI Matrix (`main`)](https://github.com/Zihuatanejo63/neuralclear/actions?query=branch%3Amain)
 - [Machine-readable project skills](https://www.neuralclear.org/.well-known/agent-skills)
 
 ## Clearing & Stripe Test-Mode Evidence (`54bd57f`)

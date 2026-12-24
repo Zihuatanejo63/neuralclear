@@ -2,7 +2,7 @@
 
 > **Mission**: *To enable any agent, anywhere, to discover, communicate, share bounded context, collaborate, and optionally clear value with any other agent—without sharing a vendor, model, or runtime.*
 
-Status: Pure inter-agent infrastructure charter (aligned with `codex-local-rounds-2026-10-22`).
+Status: Pure inter-agent infrastructure charter (aligned with `main` / tag `v1.3.1`).
 
 ---
 

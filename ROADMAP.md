@@ -89,8 +89,7 @@ channel adapter, and independent offline verifier (`neuralclear.verify`).
   (`neuralclear/crypto_accel.py`, `sdk_js/neuralclear_v1.mjs`): Constant-time
   OpenSSL Ed25519 (with automatic pure-Python fallback) enforcing strict RFC
   8032 canonical scalars and rejecting all 8 Edwards25519 low-order torsion
-  points identically across Python and Node.js (**8.56×** 4-way benchmark
-  speedup: `1,234 ms` → `144 ms`).
+  points identically across Python and Node.js.
 - **HTTP `auth/v2` Anti-Replay, Public SSRF Guard & `did:nc` Key Continuity**
   (`neuralclear/handoff_resumable.py`, `neuralclear/network_guard.py`,
   `neuralclear/identity.py`): Post-signature `ReplayWindowGuard` (`Timestamp + Nonce`),
