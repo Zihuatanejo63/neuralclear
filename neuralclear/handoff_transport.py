@@ -1034,6 +1034,7 @@ class HTTPHandoffServer:
         outer = self
 
         class _Handler(BaseHTTPRequestHandler):
+            disable_nagle_algorithm = True
             timeout = 15.0
 
             def do_GET(self) -> None:

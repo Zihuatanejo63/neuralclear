@@ -232,6 +232,7 @@ class PersistentSessionHTTPServer:
 
         class _Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
+            disable_nagle_algorithm = True
             timeout = 15.0
 
             def do_GET(self) -> None:

@@ -15,6 +15,7 @@ Prevents Confused-Deputy SSRF, DNS-Rebinding TOCTOU, and Cross-Origin Bait-and-S
 
 from __future__ import annotations
 
+import errno
 import http.client
 import ipaddress
 import socket
@@ -173,7 +174,14 @@ def _dial_pinned_tcp(
     last_err: OSError | None = None
     for ip_lit in verified_ips:
         try:
-            return socket.create_connection((ip_lit, port), timeout=timeout)
+            sock = socket.create_connection((ip_lit, port), timeout=timeout)
+            try:
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            except OSError as exc:
+                if exc.errno != errno.ENOPROTOOPT:
+                    sock.close()
+                    raise
+            return sock
         except OSError as exc:
             last_err = exc
     raise OSError(f"cannot connect to validated IPs {verified_ips}: {last_err}")

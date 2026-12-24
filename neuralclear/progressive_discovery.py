@@ -317,6 +317,7 @@ class ProgressiveDiscoveryHTTPServer:
         outer = self
 
         class _Handler(BaseHTTPRequestHandler):
+            disable_nagle_algorithm = True
             timeout = 10.0
 
             def do_GET(self) -> None:
