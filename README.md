@@ -73,8 +73,8 @@ zero-dependency Node.js implementation in `sdk_js/neuralclear_v1.mjs` provide
   sync across Python and Node.js), and persistent HTTP/1.1 Keep-Alive + SSE
   `AgentSession` channels with hash-chained multi-task netted settlement.
 - **V1.2–V1.3 Foundation & Deep Cross-Layer Hardening** (`crypto_accel.py`, `network_guard.py`, `identity.py`, `taint_and_effects.py`, `narrow_waist.py`, `acceptance_predicates.py`):
-  OpenSSL-accelerated Ed25519 with 8-point torsion rejection (Py+JS, **8.56×**
-  4-way benchmark speedup), `auth/v2` `Timestamp+Nonce` anti-replay, zero-TOCTOU
+  OpenSSL-accelerated Ed25519 with 8-point torsion rejection (Py+JS),
+  `auth/v2` `Timestamp+Nonce` anti-replay, zero-TOCTOU
   pinned-IP DNS-rebinding & same-origin SSRF guards, RFC 7493 I-JSON parity
   (blocking lone surrogates & `> 2^53-1` splits), Keep-Alive request-smuggling &
   pre-auth OOM guards, `did:nc:ed25519` anti-cycle/anti-rollback key rotation,
@@ -90,7 +90,7 @@ node tests/conformance/handoff_v06_node.mjs --vectors tests/fixtures/handoff_v06
 node sdk_js/neuralclear_v1.mjs --verify-escrow-vectors tests/fixtures/escrow_v1.json
 ```
 
-[Vision](VISION.md) · [Architecture](ARCHITECTURE.md) · [Wire specification](SPEC.md) · [Roadmap](ROADMAP.md) · [3-Min Showcase](docs/showcase-3min.md) · [Release Notes (`v1.3.0-rc1`)](docs/release-v1.3.0-rc1.md) · [Enterprise Pilot Brief](docs/enterprise-pilot-brief.md) · [Conformance & Security Review](docs/v1-conformance-and-security-audit.md) · [4-Way Substrate Benchmark](docs/benchmark-four-way-substrate.md)
+[Vision](VISION.md) · [Architecture](ARCHITECTURE.md) · [Wire specification](SPEC.md) · [Roadmap](ROADMAP.md) · [3-Min Showcase](docs/showcase-3min.md) · [v1.3.0-rc1 notes](docs/release-v1.3.0-rc1.md) · [Enterprise Pilot Brief](docs/enterprise-pilot-brief.md) · [Conformance & Security Review](docs/v1-conformance-and-security-audit.md) · [4-Way Substrate Benchmark](docs/benchmark-four-way-substrate.md)
 
 ## Optional commerce
 
