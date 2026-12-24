@@ -1,6 +1,107 @@
 # NeuralClear
 
-NeuralClear is an open clearing and trust protocol prototype for AI agent-to-agent service transactions.
+NeuralClear is an open protocol prototype for agents to **communicate,
+hand off work and optionally transact**. Two models can collaborate without
+a wallet, a shared chat history or a common model vendor.
+
+## Start with a conversation
+
+Run from the repository root with Python 3.10+ and two running local
+Chat Completions servers. Substitute the exact model names reported by each
+server. No model, API key, or network service is bundled.
+
+```sh
+python3 examples/agent_handoff.py --editor 18864:qwen3-4b --writer 18865:other-model
+```
+
+Alternatively, with an authenticated Codex CLI and an available model,
+`--writer codex:gpt-6-luna` sends the fictional workshop brief and updates
+to that external service and consumes account quota. Use only sample data.
+The writer asks for clarification; the editor supplies a changed room and a
+requirement. The writer returns a notice. The editor checks the new room,
+time, event name, laptop requirement and length, allowing one revision.
+Nothing is published or purchased. For an offline test with stub responses:
+`python3 -m unittest tests.test_handoff`.
+
+To reproduce the local/cloud experiment, start llama.cpp with your own
+Qwen3-4B GGUF in one terminal, then run the last command in a second:
+
+```sh
+llama-server -m /path/to/qwen3-4b.gguf --alias qwen3-4b --host 127.0.0.1 --port 18864 -c 4096 -np 1 --reasoning off --no-webui
+python3 examples/agent_handoff.py --editor 18864:qwen3-4b --writer codex:gpt-6-luna
+```
+
+Observed on 2026-12-17 with those configured models (fictional task,
+real inference; wording varies). The program controls turn order and review,
+not the wording of the question or the draft:
+
+> Editor: 请先向我核实最新安排，再为学员撰写一条90字以内的活动通知。
+>
+> Writer: 请问“星港工作坊”周六14:00在B12举办的安排是否仍是最新的？
+>
+> Editor: “星港工作坊”周六14:00已调整至C08举行，参加者需自带电脑。
+>
+> Writer: 星港工作坊周六 14:00 在 C08 举行，请参加者自带电脑。
+
+### Cross-network HTTP, resumption, delegation, pure substrate & foundation hardening (V0.6–V1.2)
+
+Around the same `Handoff` state machine, modules in `neuralclear/` and a
+zero-dependency Node.js implementation in `sdk_js/neuralclear_v1.mjs` provide
+(without altering legacy `server/app.py` routes):
+
+- **V0.6 Network Transport** (`neuralclear/handoff_transport.py`): Agent
+  descriptor discovery (`/.well-known/neuralclear/handoff.json`), `406`
+  no-downgrade version negotiation (`0.6`, `0.7`, `1.0`), code-enforced
+  `ContextPolicy`, and URL-free SHA-256 `ArtifactRef` transfers.
+- **V0.7 Identity & Resumption** (`neuralclear/handoff_resumable.py`): Ed25519
+  HTTP request signing, `fsync`ed hash-chained `ResumableSessionStore` context
+  snapshots, crash-restart resumption, and `202` async turn polling.
+- **V0.8 Multi-Hop Delegation** (`neuralclear/handoff_delegation.py`): Ed25519
+  attenuated delegation chains (`max_depth`, `deadline`, `cost_limit`, scoped
+  keys), lock-free peer isolation, and A2A Agent Card mapping.
+- **V0.9 Optional Commercial Binding** (`neuralclear/handoff_commerce.py`):
+  1-to-1 signed binding between `Handoff` sessions, `SignedMandate`, and
+  `StrictEscrowLedger` with Ed25519 delivery digest verification (free handoff
+  needs no ledger; chat `"accept"` never triggers charges).
+- **V1.0 Cross-Language Interop & Recovery** (`sdk_js/neuralclear_v1.mjs`):
+  Bi-directional Python↔Node.js HTTP `1.0` collaboration, dropped-message
+  idempotent recovery (`X-NeuralClear-Retry: idempotent`), compatible error
+  codes, and cross-language `escrow_v1.json` receipt verification.
+- **V1.1 Pure Substrate Acceleration** (`neuralclear/{protocol,discovery,collaboration,trust,commerce,adapters}`):
+  3-Tier Progressive Capability Disclosure (`ETag`/`304`), real MCP JSON-RPC 2.0
+  stdio tool bridge, fan-out `SharedContextVault` (`nc-grant:v1` scoped delta
+  sync across Python and Node.js), and persistent HTTP/1.1 Keep-Alive + SSE
+  `AgentSession` channels with hash-chained multi-task netted settlement.
+- **V1.2–V1.3 Foundation & Deep Cross-Layer Hardening** (`crypto_accel.py`, `network_guard.py`, `identity.py`, `taint_and_effects.py`, `narrow_waist.py`, `acceptance_predicates.py`):
+  OpenSSL-accelerated Ed25519 with 8-point torsion rejection (Py+JS, **8.56×**
+  4-way benchmark speedup), `auth/v2` `Timestamp+Nonce` anti-replay, zero-TOCTOU
+  pinned-IP DNS-rebinding & same-origin SSRF guards, RFC 7493 I-JSON parity
+  (blocking lone surrogates & `> 2^53-1` splits), Keep-Alive request-smuggling &
+  pre-auth OOM guards, `did:nc:ed25519` anti-cycle/anti-rollback key rotation,
+  MCP subprocess secret/pipe isolation, fault-isolated Saga + singleflight
+  effects, zero-Base64 binary `NCBF-v1` framing, mid-flight `steer`, and
+  `AcceptanceSpec` escrow guards.
+
+```sh
+python3 examples/agent_handoff_http.py --editor 18864:qwen3-4b --writer 18865:other-model
+python3 -B benchmarks/run_four_way_benchmark.py
+python3 -B -m unittest discover -v
+node tests/conformance/handoff_v06_node.mjs --vectors tests/fixtures/handoff_v06.json
+node sdk_js/neuralclear_v1.mjs --verify-escrow-vectors tests/fixtures/escrow_v1.json
+```
+
+[Vision](VISION.md) · [Architecture](ARCHITECTURE.md) · [Wire specification](SPEC.md) · [Roadmap](ROADMAP.md) · [3-Min Showcase](docs/showcase-3min.md) · [Release Notes (`v1.3.0-rc1`)](docs/release-v1.3.0-rc1.md) · [Enterprise Pilot Brief](docs/enterprise-pilot-brief.md) · [Conformance & Security Review](docs/v1-conformance-and-security-audit.md) · [4-Way Substrate Benchmark](docs/benchmark-four-way-substrate.md)
+
+## Optional commerce
+
+The commerce layer is a **clearing-semantics engine plus channel adapters**, not a
+licensed custodian or compliance clearing service. Custody and compliance must
+be provided by licensed partners. See [deployment boundaries](docs/custody-boundaries.md)
+and the [2026-10-22 independent-assessment response](docs/protocol-gap-audit.md).
+
+Opt-in `StrictEscrowLedger` adds signed-delivery metering, evidence-bound quorum
+decisions and deterministic refunds; it does not prove service quality. Merkle
+inclusion proves integrity, not execution. TEE/ZK remain unimplemented.
 
 It standardizes how agents quote, authorize, execute, verify, settle, and dispute service transactions. NeuralClear does not issue money, custody funds, or replace payment rails; it defines the transaction semantics around agent services.
 
@@ -271,10 +372,19 @@ NeuralClear is intended to compose with these protocols, not replace them.
 
 ## Current Status
 
-Current stage: V0.4 developer preview. The clearing gateway (`neuralclear.gateway`), netting channels, multi-tenant workspaces (`neuralclear.tenancy`), API-key auth, and the commercial clearing layer are implemented and covered by the test suite (127 tests).
+Current stage: V1.3.1 hardened protocol. This includes V0.6–V1.3 Handoff transport, Ed25519 identity/resumption, bounded delegation, 3-tier progressive disclosure, real MCP JSON-RPC bridge, fan-out `SharedContextVault`, persistent Keep-Alive SSE session netting, foundation hardening, TCP_NODELAY on pinned TCP connections and HTTP handlers, and Python + Node.js reference implementations.
 
-Next milestone: hosted gateway deployment.
+The V0.4 developer-preview clearing gateway (`neuralclear.gateway`), netting channels, multi-tenant workspaces (`neuralclear.tenancy`), API-key auth, and the commercial clearing layer remain implemented and covered by the test suite.
 
-Prototype only. Not production ready.
+Next milestone: External unrelated-team conformance sign-off and third-party cryptographic/security review ([VISION.md](VISION.md)).
 
-This repository does not implement real custody, real payment execution, real TEE attestation, real ZK verification, identity recovery, compliance, finality guarantees, or adversarial dispute resolution. Treat it as a protocol sketch with executable tests.
+Reference implementation only. Not a licensed custodian or production financial clearinghouse.
+
+This repository does not implement real custody, real payment execution, compliance clearing, verified public PKI identity from endpoint URLs, real TEE attestation, real ZK verification, identity recovery, compliance, finality guarantees, adversarial dispute resolution, or subjective quality arbitration. Keep `experimental: true` until an external unrelated team validates `SPEC.md` and security review completes. Treat it as a protocol sketch with executable tests.
+
+Suggested GitHub About text:
+
+```text
+Prototype clearing, authorization, proof, and dispute layer for AI agent-to-agent service transactions.
+```
+

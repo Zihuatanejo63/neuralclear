@@ -2,5 +2,8 @@ __pycache__/
 *.py[cod]
 *.db
 .env
+.env.local
+stripe.env
 .pytest_cache/
 neuralclear.egg-info/
+.DS_Store
