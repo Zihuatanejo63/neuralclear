@@ -1,5 +1,9 @@
 # Four-Way Inter-Agent Collaboration Benchmark (`V1.2` Foundation Substrate)
 
+Historical record of the project's localhost loopback benchmark. Wall-time
+columns below are raw measurements from that run, not a public speed or
+latency claim.
+
 Reproduce locally with zero external network dependencies:
 
 ```sh
@@ -49,17 +53,12 @@ real loopback TCP/HTTP servers:
      connection per specialist** (`3` session sockets total), streams real-time
      SSE milestones, and settles **net once per specialist** (`3` hash-chained
      Ed25519 receipts verified offline).
-4. **8.56× End-to-End Crypto Speedup (`1,234 ms` → `144 ms`) & Localhost Context**:
-   - `neuralclear/crypto_accel.py` accelerates Ed25519 sign/verify through
+4. **Crypto implementation & localhost context**:
+   - `neuralclear/crypto_accel.py` signs and verifies Ed25519 through
      constant-time OpenSSL (`cryptography`) with explicit RFC 8032 canonical
      and 8-point Edwards25519 torsion pre-checks (automatically falling back to
      zero-dependency `neuralclear/ed25519.py` when OpenSSL bindings are absent).
-     This cuts Mode 4 localhost wall time from `1,234 ms` to **`~144 ms`** across
-     39 `auth/v2` authenticated HTTP requests, 9 signed task deliveries, and 3
-     netted settlements.
-   - On `127.0.0.1` with instant stub handlers, Mode 4 executes 39 full
-     cryptographic HTTP/SSE turns (~`3.7 ms` per turn). Over real networks and
-     real models—where prefilling `822 KB` (~205k tokens) in Mode 2 or
-     rendering/screenshotting 36 browser steps in Mode 1 adds **10–60+ seconds**
-     of model/UI latency—eliminating 94.35% of wire bytes and 99.55% of schema
-     prompt bytes dominates end-to-end speed and cost.
+   - The Localhost Wall Time column is a historical raw measurement from this
+     `127.0.0.1` run with instant stub handlers. It is not a public speed or
+     latency claim. Byte and leak figures above remain the project's localhost
+     loopback benchmark results.

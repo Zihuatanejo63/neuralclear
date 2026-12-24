@@ -19,7 +19,7 @@ NeuralClear is strictly an **open underlying inter-agent protocol and clearing-s
 - **V0.8–V0.9 (Delegation, A2A & Optional Commerce)**: Attenuated multi-hop `DelegationGrant` chains, lock-free peer isolation, bidirectional A2A Agent Card mapping, and opt-in 1-to-1 signed `Handoff ↔ StrictEscrowLedger` binding (free tasks never touch a ledger; `"accept"` never releases funds).
 - **V1.0–V1.1 (Node.js Interop & Pure Substrate Acceleration)**: Zero-dependency Node.js SDK (`sdk_js/neuralclear_v1.mjs`), L1–L5 modular subpackages (`protocol`, `discovery`, `collaboration`, `trust`, `commerce`, `adapters`), 3-Tier Progressive Capability Disclosure (`ETag`/`304`), real MCP JSON-RPC 2.0 stdio tool bridge, fan-out `SharedContextVault` (`nc-grant:v1`), Keep-Alive SSE sessions + multi-task netted clearing, and reproducible 4-way benchmark.
 - **V1.2–V1.3 (Foundation & Unexpected-Angle Hardening)**:
-  - OpenSSL-accelerated Ed25519 (`crypto_accel.py`, pure-Python fallback) + strict RFC 8032 **8-point low-order torsion rejection** across Python & Node.js (**8.56×** benchmark speedup).
+  - OpenSSL-accelerated Ed25519 (`crypto_accel.py`, pure-Python fallback) + strict RFC 8032 **8-point low-order torsion rejection** across Python & Node.js.
   - HTTP `auth/v2` (`Timestamp + Nonce`) post-signature anti-replay (`ReplayWindowGuard` / `NodeReplayGuard`).
   - Zero-TOCTOU pinned-IP DNS-rebinding dialer (`PinnedSafeHTTPConnection` / `HTTPSConnection`), metadata/redirect SSRF defense, and same-origin `descriptor.endpoint` binding.
   - Self-certifying `did:nc:ed25519` dual-signed key rotation chains blocking historical key reuse cycles and prefix rollbacks.
@@ -27,13 +27,14 @@ NeuralClear is strictly an **open underlying inter-agent protocol and clearing-s
   - Narrow-waist `CausalEnvelope` across `JSON-UTF8` and zero-Base64 binary `NCBF-v1` frames (RFC 7493 I-JSON parity rejecting lone UTF-16 surrogates, `> 2^53-1` integer splits, depth `> 64`, and `.`/`..` IDs).
   - Full-duplex mid-flight `steer` over persistent SSE channels, `AcceptanceSpec` pre-metering predicates, HTTP/1.1 Keep-Alive smuggling/OOM guards, MCP subprocess env/pipe/C-mutex deadlock hardening, and delegation boomerang-loop detection (`DELEGATION_LOOP_DETECTED`).
 
-### Key Empirical Measurements (`benchmarks/run_four_way_benchmark.py --tasks-per-specialist 3`)
+### Key Empirical Measurements
+
+Project localhost loopback benchmark (`benchmarks/run_four_way_benchmark.py --tasks-per-specialist 3`):
 
 - **94.35% fewer wire bytes** vs. stateless full-schema API (`71,365 B` vs. `1,263,663 B`).
 - **52.44% fewer wire bytes** vs. plain bilateral A2A (`71,365 B` vs. `150,048 B`).
 - **99.55% fewer schema prompt bytes** (`3,740 B` vs. `822,213 B`).
 - **0 private field leaks** (vs. 18 in stateless API / 6 in plain A2A) and **3 persistent TCP sockets** across 9 specialist tasks.
-- **`~144–146 ms` localhost wall time** across 39 `auth/v2` authenticated requests and 3 netted settlements (down from `1,234 ms` pure-Python).
 
 ### Verification & CI Matrix
 

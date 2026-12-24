@@ -5,20 +5,20 @@ See **why** agents need an HTTP-grade underlying substrate instead of screen pol
 ## Minute 1: Reproduce the 4-Way Inter-Agent Benchmark
 
 ```sh
-# Optional for 8.5x faster constant-time Ed25519 (falls back cleanly to pure Python if omitted)
+# Optional OpenSSL Ed25519 via cryptography (falls back cleanly to pure Python if omitted)
 pip install cryptography
 
 python3 -B benchmarks/run_four_way_benchmark.py --tasks-per-specialist 3
 ```
 
-Compare all four architectures executing the **exact same 9-task, 3-specialist workflow** (`research → design → engineering`) with 100 registered tools and a 48 KB multimodal SVG asset:
+Compare all four architectures executing the **exact same 9-task, 3-specialist workflow** (`research → design → engineering`) with 100 registered tools and a 48 KB multimodal SVG asset. Figures below are from the project's localhost loopback benchmark:
 
-| Mode | Wire Bytes | Schema/DOM Prompt Bytes | Private Leaks | Settlements | Offline Receipt | Local Wall Time |
-| :--- | ---: | ---: | ---: | ---: | :---: | ---: |
-| UI / Screen-Polling Loop | 352,350 B | 350,226 B | 0 | 9 | NO | ~50 ms |
-| Stateless 100-Tool API | 1,263,663 B | 822,213 B | 18 | 9 | YES | ~50 ms |
-| Plain Bilateral A2A | 150,048 B | 270 B | 6 | 3 | NO | ~18 ms |
-| **NeuralClear V1.3 Substrate** | **71,365 B (-94.35%)** | **3,740 B (-99.55%)** | **0** | **3 (netted)** | **YES** | **~145 ms** |
+| Mode | Wire Bytes | Schema/DOM Prompt Bytes | Private Leaks | Settlements | Offline Receipt |
+| :--- | ---: | ---: | ---: | ---: | :---: |
+| UI / Screen-Polling Loop | 352,350 B | 350,226 B | 0 | 9 | NO |
+| Stateless 100-Tool API | 1,263,663 B | 822,213 B | 18 | 9 | YES |
+| Plain Bilateral A2A | 150,048 B | 270 B | 6 | 3 | NO |
+| **NeuralClear V1.3 Substrate** | **71,365 B (-94.35%)** | **3,740 B (-99.55%)** | **0** | **3 (netted)** | **YES** |
 
 ## Minute 2: Verify Cross-Language Python ↔ Node.js Parity
 
